@@ -1,0 +1,38 @@
+{
+ "read": {
+  "code": "memory = Memory().fit_projection(reference)\nhistory = memory.read(embeddings, hours)",
+  "output": "",
+  "files": [],
+  "seconds": 26.27
+ },
+ "state": {
+  "code": "nodes = memory.nodes()\nlive = nodes.mass >= 0.1\nat_cap = nodes.concentration >= memory.max_concentration - 1e-6\nprint(f\"{len(nodes)} rows in use; {live.sum()} hold a mass of at least 0.1, the rest are fading\")\nprint(f\"live nodes at the cap of {memory.max_concentration:.0f}: {at_cap[live].mean():.0%}, \"\n      f\"holding {nodes.mass[live & at_cap].sum() / nodes.mass[live].sum():.0%} of the live mass\")\nprint(f\"median kappa of the live nodes: {np.median(nodes.concentration[live]):.0f}\")",
+  "output": "256 rows in use; 55 hold a mass of at least 0.1, the rest are fading\nlive nodes at the cap of 500: 58%, holding 41% of the live mass\nmedian kappa of the live nodes: 500",
+  "files": [],
+  "seconds": 0.0
+ },
+ "posterior": {
+  "code": "chosen = np.array([history.share[i] for i in range(len(history))])\nprint(f\"items whose node took over 99% of the posterior: {np.mean(chosen > 0.99):.1%}\")\nprint(f\"items whose node took under 60%:                 {np.mean(chosen < 0.6):.1%}\")",
+  "output": "items whose node took over 99% of the posterior: 82.8%\nitems whose node took under 60%:                 2.0%",
+  "files": [],
+  "seconds": 0.01
+ },
+ "surprise": {
+  "code": "print(f\"births: {history.born.sum():,} of {len(history):,} items ({history.born.mean():.1%})\")\nprint(f\"mean surprise, item that opened a node: {history.surprise[history.born].mean():7.1f} nats\")\nprint(f\"mean surprise, item that joined one:    {history.surprise[~history.born].mean():7.1f} nats\")",
+  "output": "births: 7,075 of 49,090 items (14.4%)\nmean surprise, item that opened a node:  -336.1 nats\nmean surprise, item that joined one:     -391.1 nats",
+  "files": [],
+  "seconds": 0.0
+ },
+ "lifetimes": {
+  "code": "summary = history.summary()\nlife = np.array([(s.last - s.first) / 24 for s in summary])\nsize = np.array([s.size for s in summary])\nprint(f\"nodes with one item: {np.mean(size == 1):.0%};  with 10 or more: {np.mean(size >= 10):.0%}\")\nprint(\"days between first and last item, nodes of 10+: median\",\n      round(float(np.median(life[size >= 10])), 1), \" longest\", round(float(life.max())))",
+  "output": "nodes with one item: 10%;  with 10 or more: 9%\ndays between first and last item, nodes of 10+: median 126.0  longest 1017",
+  "files": [],
+  "seconds": 0.14
+ },
+ "main": {
+  "code": "main = Memory.main().fit_projection(reference)\nother = main.read(embeddings, hours)\nended = np.array([other.ended.get(s.node, np.inf) for s in other.summary()])\nprint(f\"Memory.main(): {other.node.max() + 1:,} nodes born, \"\n      f\"{np.isfinite(ended).sum():,} left the memory, \"\n      f\"{len(main.nodes())} active at the end\")",
+  "output": "Memory.main(): 8,376 nodes born, 8,339 left the memory, 37 active at the end",
+  "files": [],
+  "seconds": 28.3
+ }
+}

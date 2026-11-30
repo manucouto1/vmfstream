@@ -1,0 +1,66 @@
+---
+title: Quickstart
+description: Read nine years of news end to end, with the real output of every step.
+---
+
+import Cell from '../../../components/Cell.astro';
+
+This page reads a real stream from start to end. Every block of code below was run to build these docs, and the box under it is what it printed.
+
+## Example data
+
+The examples use the [Wikipedia Current Events Portal](https://en.wikipedia.org/wiki/Portal:Current_events) from 1 January 2016 to 31 December 2024: 49,090 items, each a summary of one to three sentences written by Wikipedia editors on the day (CC BY-SA). `portal.npz` holds the texts, their arrival times in hours since the first day, and their embeddings; `reference.npy` holds the embeddings of another stream, the paper's development stream (English news of 2015), on which the projection is fitted.
+
+<Cell page="quickstart" name="load" />
+
+Two helpers convert between dates and the stream's hours:
+
+<Cell page="quickstart" name="dates" />
+
+## 1. Embed the texts
+
+`SentenceEncoder` is the paper's representation: each sentence through `all-roberta-large-v1`, the mean of the unit sentence vectors. The embeddings in `portal.npz` were computed this way once, on a GPU; here three of them are recomputed on a CPU to check that they match:
+
+<Cell page="quickstart" name="encode" />
+
+A difference of $10^{-4}$ is rounding between devices. You do not need this extra if you already have embeddings from any encoder: the memory reads arrays.
+
+## 2. Read the stream
+
+<Cell page="quickstart" name="read" />
+
+`Memory()` is the paper's analytic configuration, chosen with the published encoder used here; `Memory.main()` is the configuration of its main result, chosen with an adapted encoder. [Hyperparameters](../../concepts/hyperparameters/) explains both. The read takes about half a millisecond per item, half a minute for the nine years.
+
+The largest nodes, with the dates of their first and last item:
+
+<Cell page="quickstart" name="summary" />
+
+The largest nodes are kinds of report rather than single events. Reading their exemplars: node 5153 gathers armed attacks and airstrikes, mostly in Syria and the Horn of Africa, from 2022 to the end; 3709 the reports of new COVID-19 variants; 0, the very first node, knife and gun attacks; 3749 vaccine approvals; 3864 national COVID-19 case counts. [Timelines](../../guides/timelines/) shows how they rise and fade.
+
+## 3. Ask about a theme
+
+Encode a query like any item and ask which nodes matched it around a date:
+
+<Cell page="quickstart" name="query" />
+
+and read what the best node holds, as of a month after the date:
+
+<Cell page="quickstart" name="exemplars" />
+
+[Thematic retrieval](../../guides/retrieval/) covers queries, exemplars and the nodes alive on a day, including a query that goes wrong and how to notice.
+
+## 4. Draw it
+
+`timeline` draws the mass of the largest nodes over time; each band grows while its node receives items and thins with the half-life once they stop:
+
+<Cell page="quickstart" name="timeline" caption="Mass of the eight largest nodes of the Portal stream, 2016 to 2024." />
+
+For the whole memory day by day, node by node, see the [memory explorer](../../guides/explorer/).
+
+## Reading item by item
+
+`read` is a loop over `step`. A live system can call `step` as items arrive, and save the memory between runs:
+
+<Cell page="quickstart" name="step" />
+
+The first item opens node 0, the second opens node 1, and the third joins node 0. All three arrived on the first day, so nothing has been forgotten yet: node 0's mass is 1 for its first item plus 0.93 of the third. With the soft write each node receives its posterior share, and the 7 % the posterior gave to a new story is not written anywhere.

@@ -1,0 +1,47 @@
+---
+title: Time and forgetting
+description: The three effects of forgetting, how nodes leave the memory, and what that looks like on a real stream.
+---
+
+import ForgettingLab from '../../../components/ForgettingLab.astro';
+import Charts from '../../../components/Charts.astro';
+import Cell from '../../../components/Cell.astro';
+
+Time enters the memory in one place: the hours $\Delta t$ since the previous item. Every statistic of every node is multiplied by $\lambda^{\Delta t}$, with $\lambda = 2^{-1/h}$ and $h$ the half-life. Because the factor depends only on the elapsed time, the memory never needs to know when each item arrived: one multiplication brings the whole table up to date.
+
+<ForgettingLab />
+
+With the default half-life of 48 hours, an item weighs half after two days and less than a tenth after a week, so a node's sums are dominated by its last few days. Push the half-life to a month and the node remembers its whole history; bring it down to a few hours and it remembers only today.
+
+## Three effects
+
+| Effect | What it does | Why it matters |
+|---|---|---|
+| **The centre follows the story** | Within a node, old items weigh less in $S$; centre and concentration reflect the last days. | The main effect. A changing story is followed without opening new nodes. |
+| **The prior empties during pauses** | Masses shrink and $\alpha$ does not; after a long pause a new story is more likely. | Small in practice, because the prior weighs little against geometry. |
+| **Dormant nodes disappear** | With `expiry`, a node below the threshold frees its row. Without it, a node is lost only when its row is needed and it has the least mass. | Prevents an old, narrow node from capturing items of a new story. |
+
+Forgetting **does not change the shape** of a node that receives nothing: $S$, $N$ and $n$ are multiplied by the same factor, so $\mu = S/\lVert S\rVert$ and $\bar R = \lVert S\rVert/(N+n)$ do not move. A dormant node only loses weight in the prior. That is exactly why it can still win a read, as the [read simulator](../reading/#the-dormant-node-that-captures-items) shows, and why expiry exists. (After about forty half-lives its mass falls below $10^{-12}$ and a numerical safeguard in the concentration takes over; with a 48-hour half-life, some eighty days of silence.)
+
+<Charts kind="decay" />
+
+## How long nodes live
+
+On the Portal stream read with `Memory()`:
+
+<Cell page="concepts" name="lifetimes" />
+
+Most nodes are small, but the nodes that gather ten items or more stay alive for months: a story that keeps receiving items keeps its node, however long it runs. With the main configuration, expiry clears nodes as soon as they fall silent:
+
+<Cell page="concepts" name="main" />
+
+`Memory.main()` opens more nodes, 8,376 against 7,075: a story that returns after its node expired starts a new one. It ends the stream holding 37 live nodes instead of a full table of fading ones. When each node left is recorded in `History.ended`.
+
+## In the paper
+
+The paper's figure for time also shows the predictor's time code (right), which vmfstream does not include:
+
+<figure class="vs-paper narrow">
+  <div class="vs-paper-scroll"><img src="../../figures/tiempo.svg" alt="Where Δt enters: forgetting, the mass prior and the predictor's fixed code; curves of λ^Δt for half-lives of 48, 200 and 720 hours." /></div>
+  <figcaption class="vs-caption">Where $\Delta t$ enters, and the forgetting curves for half-lives of 48, 200 and 720 hours on a logarithmic time axis.</figcaption>
+</figure>

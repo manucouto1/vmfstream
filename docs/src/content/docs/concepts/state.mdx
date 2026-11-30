@@ -1,0 +1,50 @@
+---
+title: What the memory keeps
+description: A table of at most max_nodes rows, three statistics per node.
+---
+
+import ResultantLab from '../../../components/ResultantLab.astro';
+import Cell from '../../../components/Cell.astro';
+
+The state of a [`Memory`](../../api/vmfstream/memory/) is a table with one row per node, at most `max_nodes` rows. Each node keeps three statistics, all forgotten at the same rate:
+
+| Statistic | Attribute | What it is | Update |
+|---|---|---|---|
+| $S_k$ | `Memory.S[k]` (`d` numbers) | Forgotten sum of the points written to the node: an arrow pointing where its items point, mostly the recent ones. | Add the item's point $z$. |
+| $N_k$ | `Memory.N[k]` | Mass: how many items it received, counting old ones less. An item two days old counts 0.5. | Add 1 per item, or its share. |
+| $n_k$ | `Memory.n[k]` | Pseudo-mass without direction: `prior_mass` at birth, then only forgotten. Keeps a young node from being absurdly narrow. | Only forgotten. |
+
+From these three statistics the centre and concentration of the node follow at any moment:
+
+$$
+\mu_k = \frac{S_k}{\lVert S_k \rVert}, \qquad
+\bar R_k = \frac{\lVert S_k \rVert}{N_k + n_k}, \qquad
+\kappa_k = \min\!\left(\frac{\bar R_k\,(d - \bar R_k^2)}{1 - \bar R_k^2},\ \kappa_{\max}\right)
+$$
+
+The centre is the direction of the sum. The mean resultant length $\bar R$ compares the length of the sum with the number of items. The concentration converts $\bar R$ into $\kappa$ with the approximation of Banerjee et al. (2005), capped at `max_concentration`. `Memory.nodes()` returns all of them for the active nodes.
+
+## The mean resultant length
+
+Add unit arrows that all point the same way and the sum is exactly as long as the number of arrows: $\bar R = 1$. If they point in scattered directions they partly cancel and the sum is short: $\bar R$ near 0. So $\bar R$ measures how compact a story is, without storing its items.
+
+<ResultantLab />
+
+## Why the pseudo-mass and the cap
+
+**The pseudo-mass** solves the newborn node. With one item, $\bar R = 1/(1+1) = 0.5$, which gives $\kappa \approx 170$ in 256 dimensions: a reasonably open node. As items arrive its relative weight dilutes. Because it is forgotten at the same rate as the mass, forgetting does not change a node's concentration: a dormant node keeps its shape and only loses weight.
+
+**The cap** stops a spiral. A node contains only the items it accepted, and it accepts only those that already resemble it. So it underestimates its own spread, narrows, accepts even more similar items, and narrows further. The cap cuts the spiral, and it matters: on the paper's development stream, B³ F1 is 0.851, 0.865 and 0.821 with caps of 250, 500 and 1000, and 0.793 with no cap at all.
+
+## The table on a real stream
+
+After reading the nine years of the Portal with `Memory()` (the [quickstart](../../getting-started/quickstart/) shows how), the table looks like this:
+
+<Cell page="concepts" name="read" />
+<Cell page="concepts" name="state" />
+
+All 256 rows are in use, but only 55 nodes still hold a mass above 0.1: the rest are stories that ended weeks ago, fading but not removed, because `Memory()` has no expiry and a row is only reused when a new node needs it. Of the live nodes, more than half sit at the cap: the spiral is real, and the cap is what bounds it. The [playground](../playground/) lets you move the cap and watch the effect.
+
+:::note[What the memory does not keep]
+No texts, no embeddings and no list of members: only sums and masses. With `max_nodes = 256` and `d = 256` the node table is 256 × 256 numbers, whatever the length of the stream. The record of which item went to which node is the memory's output, kept by [`History`](../../api/vmfstream/history/).
+:::

@@ -1,0 +1,78 @@
+---
+---
+<div class="vs-lab" data-cosine-lab>
+  <h4>Lab · Where a node's items fall</h4>
+  <p class="vs-sub">The curve is the distribution of the cosine between a node's centre and the items a von Mises–Fisher node of concentration κ produces, in d dimensions. With κ = 0 it is the cosine between two random directions: where a new story's items fall with respect to any node.</p>
+  <div class="vs-grid two" style="align-items:center">
+    <div>
+      <div class="vs-ctl"><label for="cl-k">concentration κ</label><output data-o="k"></output><input type="range" id="cl-k" data-i="k" min="0" max="1000" step="5" value="350" /></div>
+      <div class="vs-ctl"><label for="cl-d">dimensions d</label><output data-o="d"></output><input type="range" id="cl-d" data-i="d" min="0" max="5" step="1" value="3" /></div>
+      <div class="vs-row">
+        <button type="button" data-k="0">κ = 0 (random)</button>
+        <button type="button" data-k="120">κ = 120</button>
+        <button type="button" data-k="350">κ = 350 (cap)</button>
+      </div>
+      <div class="vs-readout" data-out style="margin-top:0.8rem"></div>
+    </div>
+    <svg viewBox="0 0 420 240" role="img" aria-label="Density of the cosine with the centre." data-plot style="width:100%;height:auto"></svg>
+  </div>
+  <p style="font-size:0.85rem;color:var(--sl-color-gray-3);margin-bottom:0">In three dimensions a node of κ = 350 is a tiny cap and its items sit at cosine 0.997. In 256 dimensions the same κ puts them around 0.7, never near 1: there is so much room that even a tight story's items are far from its centre, while two random items sit near 0. The gap between the two curves, not the closeness to 1, is what lets the memory tell them apart. (Real nodes are less tidy than the model: on the Portal stream, two items of the same node have cosine 0.45 on average, between 0.14 and 0.72 for 90 % of pairs.)</p>
+</div>
+
+<script>
+  import { fmt } from './vmf';
+
+  const DIMS = [3, 16, 64, 256, 512, 1024];
+  const NS = 'http://www.w3.org/2000/svg';
+  for (const lab of document.querySelectorAll<HTMLElement>('[data-cosine-lab]')) {
+    const svg = lab.querySelector<SVGSVGElement>('[data-plot]')!;
+    const input = (k: string) => lab.querySelector<HTMLInputElement>(`[data-i="${k}"]`)!;
+    const L = 30, R = 410, T = 12, B = 205;
+    const x = (t: number) => L + ((t + 1) / 2) * (R - L);
+    // log density of t = mu.z, up to a constant: kappa t + (d-3)/2 log(1 - t^2)
+    const curve = (k: number, d: number) => {
+      const ts: number[] = [], ls: number[] = [];
+      for (let i = 1; i < 800; i++) { const t = -1 + (2 * i) / 800; ts.push(t); ls.push(k * t + ((d - 3) / 2) * Math.log(1 - t * t)); }
+      const top = Math.max(...ls);
+      const ps = ls.map((l) => Math.exp(l - top));
+      const area = ps.reduce((a, b) => a + b, 0) * (2 / 800);
+      return { ts, ps: ps.map((p) => p / area) };
+    };
+    const quantile = (c: { ts: number[]; ps: number[] }, q: number) => {
+      let s = 0; const total = c.ps.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < c.ts.length; i++) { s += c.ps[i]; if (s >= q * total) return c.ts[i]; }
+      return 1;
+    };
+    const el = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+      const e = document.createElementNS(NS, tag);
+      for (const a in attrs) e.setAttribute(a, String(attrs[a]));
+      if (text !== undefined) e.textContent = text;
+      svg.appendChild(e); return e;
+    };
+    function update() {
+      const k = +input('k').value, d = DIMS[+input('d').value];
+      lab.querySelector('[data-o="k"]')!.textContent = String(k);
+      lab.querySelector('[data-o="d"]')!.textContent = String(d);
+      const node = curve(k, d), random = curve(0, d);
+      const top = Math.max(...node.ps, ...random.ps);
+      const y = (p: number) => B - (p / top) * (B - T);
+      svg.replaceChildren();
+      for (const t of [-1, -0.5, 0, 0.5, 1]) {
+        el('line', { x1: x(t), x2: x(t), y1: T, y2: B, stroke: 'var(--sl-color-gray-5)', 'stroke-width': 1 });
+        el('text', { x: x(t), y: B + 16, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--sl-color-gray-3)' }, fmt(t, 1));
+      }
+      el('text', { x: (L + R) / 2, y: B + 32, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--sl-color-gray-3)' }, 'cosine with the centre');
+      const path = (c: typeof node) => c.ts.map((t, i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)},${y(c.ps[i]).toFixed(1)}`).join('');
+      el('path', { d: path(random), fill: 'none', stroke: 'var(--sl-color-gray-3)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' });
+      if (k > 0) el('path', { d: path(node) + `L${x(1)},${B}L${x(-1)},${B}Z`, fill: 'var(--vs-soft-blue)', stroke: 'var(--vs-blue)', 'stroke-width': 2 });
+      const mode = k > 0 ? (-(d - 3) + Math.sqrt((d - 3) ** 2 + 4 * k * k)) / (2 * k) : 0;
+      const lo = quantile(node, 0.05), hi = quantile(node, 0.95), r95 = quantile(random, 0.95);
+      lab.querySelector('[data-out]')!.innerHTML =
+        `Items of the node: most at cosine <b>${fmt(mode)}</b>, 90 % between <b>${fmt(lo)}</b> and <b>${fmt(hi)}</b><br>` +
+        `Two random directions: 95 % below <b>${fmt(r95)}</b>` + (d === 256 ? ` <span style="color:var(--sl-color-gray-3)">(the memory's d)</span>` : '');
+    }
+    lab.querySelectorAll('input').forEach((e) => e.addEventListener('input', update));
+    lab.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b) => b.addEventListener('click', () => { input('k').value = b.dataset.k!; update(); }));
+    update();
+  }
+</script>

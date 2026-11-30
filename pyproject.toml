@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "vmfstream"
+dynamic = ["version"]
+description = "Online story discovery with a memory of von Mises-Fisher nodes: no training while it reads."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Manuel Couto Pintos" }]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = ["numpy>=1.24"]
+keywords = ["story discovery", "online clustering", "von Mises-Fisher", "news streams", "topic tracking"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering :: Information Analysis",
+]
+
+[project.optional-dependencies]
+encode = ["sentence-transformers>=3"]
+viz = ["matplotlib>=3.7", "umap-learn>=0.5.6"]
+all = ["vmfstream[encode,viz]"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.hatch.version]
+path = "src/vmfstream/__init__.py"
+
+[tool.ruff]
+line-length = 120

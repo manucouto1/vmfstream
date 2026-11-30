@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use vmfstream, please cite it as below."
+title: "vmfstream: online story discovery with a memory of von Mises-Fisher nodes"
+type: software
+authors:
+  - family-names: "Couto Pintos"
+    given-names: "Manuel"
+license: Apache-2.0

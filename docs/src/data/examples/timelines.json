@@ -1,0 +1,42 @@
+{
+ "find": {
+  "code": "from vmfstream.encode import SentenceEncoder\n\nevents = {\"COVID-19\": (\"2020-03-11\", \"Coronavirus COVID-19 pandemic\"),\n          \"Ukraine\": (\"2022-02-24\", \"Russian invasion of Ukraine\"),\n          \"Gaza\": (\"2023-10-07\", \"Hamas attack on Israel and war in Gaza\")}\nqueries = memory.project(SentenceEncoder().encode([q for _, q in events.values()]))\nnodes = {name: history.query(q, time=hours_at(day), k=1)[0][0] for (name, (day, _)), q in zip(events.items(), queries)}\nnodes",
+  "output": "{'COVID-19': 3629, 'Ukraine': 5073, 'Gaza': 6207}",
+  "files": [],
+  "seconds": 1.13
+ },
+ "masses": {
+  "code": "grid, mass = history.masses(nodes=list(nodes.values()), every=24)\nfor (name, node), row in zip(nodes.items(), mass):\n    peak = row.argmax()\n    print(f\"{name:<8} node {node}: peak mass {row[peak]:5.1f} on {day_of(grid[peak])}\")",
+  "output": "COVID-19 node 3629: peak mass  21.7 on 2020-03-13\nUkraine  node 5073: peak mass  61.7 on 2022-02-28\nGaza     node 6207: peak mass  40.9 on 2023-10-16",
+  "files": [],
+  "seconds": 0.04
+ },
+ "timeline": {
+  "code": "from vmfstream.viz import timeline\n\nlabels = {n: texts[history.exemplars(n, central=1, diverse=0)[0]][:48] + \"…\" for n in history.largest(8)}\nfig = timeline(history, top=8, labels=labels)\nfig.savefig(\"timeline.svg\", bbox_inches=\"tight\")",
+  "output": "",
+  "files": [
+   "timeline.svg"
+  ],
+  "seconds": 1.32
+ },
+ "trajectory": {
+  "code": "grid, centre, mass = history.trajectory(nodes[\"Ukraine\"], every=24)\ndrift = centre @ centre[0]\nfor day in (0, 7, 30, 90, len(grid) - 1):\n    print(f\"{day_of(grid[day])}  cosine with the first centre {drift[day]:.2f}  mass {mass[day]:5.1f}\")",
+  "output": "2022-02-08  cosine with the first centre 1.00  mass   1.9\n2022-02-15  cosine with the first centre 0.53  mass   9.6\n2022-03-10  cosine with the first centre 0.54  mass  22.2\n2022-05-09  cosine with the first centre 0.44  mass   6.3\n2022-08-29  cosine with the first centre 0.34  mass   1.0",
+  "files": [],
+  "seconds": 0.02
+ },
+ "statistics": {
+  "code": "times = hours_at(\"2022-02-10\") + 24 * np.arange(0, 60, 10)\nmass, kappa, centre = history.statistics(nodes[\"Ukraine\"], times)\nfor t, m, k in zip(times, mass, kappa):\n    print(f\"{day_of(t)}  mass {m:5.1f}  kappa {k:5.0f}\")",
+  "output": "2022-02-10  mass   2.6  kappa   212\n2022-02-20  mass   8.6  kappa   264\n2022-03-02  mass  50.8  kappa   207\n2022-03-12  mass  19.7  kappa   195\n2022-03-22  mass  15.2  kappa   198\n2022-04-01  mass  15.4  kappa   219",
+  "files": [],
+  "seconds": 0.0
+ },
+ "drift-figure": {
+  "code": "import matplotlib.pyplot as plt\n\nfig, ax = plt.subplots(figsize=(7, 2.6))\nfor label, node in nodes.items():\n    grid, centre, mass = history.trajectory(node, every=24)\n    ax.plot((grid - grid[0]) / 24, centre @ centre[0], label=f\"{label} (node {node})\")\nax.set(xlabel=\"days since the node was born\", ylabel=\"cosine with first centre\")\nax.legend(frameon=False)\nfig.savefig(\"drift.svg\", bbox_inches=\"tight\")",
+  "output": "",
+  "files": [
+   "drift.svg"
+  ],
+  "seconds": 0.12
+ }
+}

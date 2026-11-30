@@ -1,0 +1,32 @@
+---
+title: Playground
+description: Read two months of real news with your own hyperparameters, in the browser.
+---
+
+import Playground from '../../../components/Playground.astro';
+
+The stream below is the [Wikipedia Current Events Portal](https://en.wikipedia.org/wiki/Portal:Current_events) (CC BY-SA) from 1 February to 31 March 2022: 1,277 items, each a one-to-three sentence summary of an event written by Wikipedia editors. It covers the weeks before and after the Russian invasion of Ukraine on 24 February, together with the COVID-19 pandemic, the Canada convoy protest and everything else the editors recorded.
+
+The items were encoded with the paper's sentence encoder and projected to 256 dimensions with the projection used throughout these docs, fitted on a separate development stream. In the browser they are stored as 8-bit integers (about 0.6 MB with the texts). The memory that reads them is a TypeScript port of `Memory.step`. On these points it gives the same node as the Python library for every item, in both presets and in nine other settings (`scripts/check_playground.mjs`).
+
+<Playground />
+
+The Portal dates items by day, so every item of a day arrives at the same time and the memory sees gaps of 24 hours.
+
+## What to try
+
+The numbers below were measured with the Python library on the same points.
+
+**The two presets.** `Memory()` opens 136 nodes, and all of them are still alive on 31 March. `Memory.main()` opens 151 but keeps only 41: expiry removes a node once its mass falls below 0.1, a week or more after its last item, depending on its mass. The main preset also gives the sanctions on Russia a node of their own, with 135 items. Its first item, on 21 February, is a Chinese sanction on American defence contractors. From the 24th it fills with the sanctions announced in response to the invasion.
+
+**The concentration cap.** Lowering the cap makes every node broader, so fewer nodes take more items. With a cap of 150 the memory opens only 28 nodes, and the COVID-19 node grows from 96 items to 252. Raising it from 500 to 1000 changes the count little (140 nodes against 136), although the nodes do narrow. At a cap of 500, 94 of the 136 nodes end the two months at the cap; at 1000, 101 of the 140 end above 500.
+
+**The half-life.** With 6 hours, a day without items leaves a node at one sixteenth of its mass. Stories break into pieces in time: 300 nodes are born, the table of 256 rows fills up and the lightest nodes are evicted, and the largest node has 49 items. With 720 hours (a month) nodes hardly forget, and 44 nodes cover the two months.
+
+**`alpha`.** Moving it across four orders of magnitude, from 0.0001 to 1, takes the memory from 113 nodes to 154. That is a small change for such a range. In 256 dimensions, which node an item joins is decided by its angle to the centres, and the prior only breaks near-ties ([The read](../reading/)).
+
+**Hard write.** It barely changes the counts here (133 nodes against 136). With the soft write of the analytic preset, 91 % of the items already give more than 99 % of their weight to a single node, so spreading an item and writing it whole come to almost the same thing.
+
+## About the headings
+
+The table names, for each large node, the Portal heading most of its items come from. Editors file items under a hierarchy of headings, such as *Russo-Ukrainian War* above the battle a report belongs to. The table uses the outermost one. The headings help describe a node, but they are not a reference to score against: they mix levels (a war, a campaign, a single protest), and many items stand under a heading of their own. In the analytic run, the largest node holds 486 items, 220 of them under *Russo-Ukrainian War* and 54 under the reactions to the invasion. The COVID-19 node holds 96 items, 94 of them under *COVID-19 pandemic*.

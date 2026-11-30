@@ -1,0 +1,20 @@
+{
+ "data": {
+  "code": "import numpy as np\n\nreference = np.load(\"reference.npy\")    # the paper's development stream (Newsfeed, 2015)\nbenchmark = np.load(\"benchmark.npz\")    # its three test streams, encoded the same way\nfor name in (\"news14\", \"wcep18\", \"wcep19\"):\n    stories = benchmark[f\"{name}_stories\"]\n    print(f\"{name}: {len(stories):,} articles, {len(np.unique(stories)):,} stories\")",
+  "output": "news14: 16,136 articles, 788 stories\nwcep18: 47,038 articles, 828 stories\nwcep19: 29,931 articles, 519 stories",
+  "files": [],
+  "seconds": 0.02
+ },
+ "scores": {
+  "code": "from vmfstream import Memory\nfrom vmfstream.metrics import windowed_bcubed\n\nfor config, make in [(\"Memory()\", Memory), (\"Memory.main()\", Memory.main)]:\n    for name in (\"news14\", \"wcep18\", \"wcep19\"):\n        hours, stories = benchmark[f\"{name}_hours\"], benchmark[f\"{name}_stories\"]\n        memory = make().fit_projection(reference)\n        history = memory.read(benchmark[f\"{name}_embeddings\"], hours)\n        days = np.round(hours / 24).astype(int)\n        p, r, f1 = windowed_bcubed(stories, history.node, days)\n        nodes = history.node.max() + 1\n        print(f\"{config:<14} {name}  P {p:.3f}  R {r:.3f}  F1 {f1:.3f}  {nodes} nodes\")",
+  "output": "Memory()       news14  P 0.881  R 0.866  F1 0.869  552 nodes\nMemory()       wcep18  P 0.843  R 0.791  F1 0.812  615 nodes\nMemory()       wcep19  P 0.858  R 0.818  F1 0.835  379 nodes\nMemory.main()  news14  P 0.842  R 0.931  F1 0.880  625 nodes\nMemory.main()  wcep18  P 0.779  R 0.883  F1 0.825  607 nodes\nMemory.main()  wcep19  P 0.781  R 0.890  F1 0.829  366 nodes",
+  "files": [],
+  "seconds": 107.72
+ },
+ "whole": {
+  "code": "from vmfstream.metrics import bcubed\n\nhours, stories = benchmark[\"wcep19_hours\"], benchmark[\"wcep19_stories\"]\nhistory = Memory().fit_projection(reference).read(benchmark[\"wcep19_embeddings\"], hours)\nprint(\"wcep19, whole stream at once: B3 P %.3f  R %.3f  F1 %.3f\" % bcubed(stories, history.node))",
+  "output": "wcep19, whole stream at once: B3 P 0.390  R 0.811  F1 0.527",
+  "files": [],
+  "seconds": 16.51
+ }
+}

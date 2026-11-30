@@ -1,0 +1,81 @@
+---
+const nodes = [
+  { name: 'A · ongoing story', color: '--vs-blue', cos: 0.6, mass: 6, kappa: 350 },
+  { name: 'B · broad theme', color: '--vs-green', cos: 0.35, mass: 20, kappa: 120 },
+  { name: 'C · dormant story', color: '--vs-violet', cos: 0.7, mass: 0.05, kappa: 500 },
+];
+---
+<div class="vs-lab" data-read-sim>
+  <h4>Lab · The read, step by step</h4>
+  <p class="vs-sub">Cosine: how close the item is to the node's centre. Mass: the node's recent items. κ: the node's concentration. d = 256, α = 0.01, half-life 48 h, as in the library's defaults.</p>
+  <div class="vs-grid three">
+    {nodes.map((n, i) => (
+      <div class="vs-card">
+        <div class="vs-ttl"><span class="vs-dot" style={`background:var(${n.color})`}></span>{n.name}</div>
+        <div class="vs-ctl"><label for={`c${i}`}>cosine with the centre</label><output data-o={`c${i}`}></output><input type="range" id={`c${i}`} data-i={`c${i}`} min="0" max="1" step="0.01" value={n.cos} /></div>
+        <div class="vs-ctl"><label for={`m${i}`}>mass</label><output data-o={`m${i}`}></output><input type="range" id={`m${i}`} data-i={`m${i}`} min="-3" max="2" step="0.01" value={Math.log10(n.mass)} /></div>
+        <div class="vs-ctl"><label for={`k${i}`}>concentration κ</label><output data-o={`k${i}`}></output><input type="range" id={`k${i}`} data-i={`k${i}`} min="10" max="500" step="5" value={n.kappa} /></div>
+      </div>
+    ))}
+  </div>
+  <div class="vs-row">
+    <label for="dt">Hours since the previous item</label>
+    <input type="range" id="dt" data-i="dt" min="0" max="240" step="1" value="1" style="flex:1;min-width:8rem;accent-color:var(--sl-color-accent)" />
+    <output data-o="dt" style="font-family:var(--sl-font-mono)"></output>
+  </div>
+  <div class="vs-row"><label><input type="checkbox" data-i="expiry" /> Expiry: remove nodes with mass below 0.1</label></div>
+  <table class="vs-table">
+    <thead><tr><th>Option</th><th class="num">mass on arrival</th><th class="num">geometry κ·cos</th><th class="num">narrowness</th><th class="num">prior log(mass/α)</th><th class="num">advantage (nats)</th></tr></thead>
+    <tbody data-body></tbody>
+  </table>
+  <div class="vs-bars" data-bars></div>
+  <div class="vs-verdict" data-verdict></div>
+  <p style="font-size:0.82rem;color:var(--sl-color-gray-3)">“Narrowness” is log C(κ) minus the log of the uniform density: what a narrow node pays for concentrating its probability in a small region. The three columns add up to the node's advantage over a new story; a positive advantage means the node beats it.</p>
+  <script type="application/json" data-nodes set:html={JSON.stringify(nodes)} />
+</div>
+
+<script>
+  import { fmt, logNormalizer, logUniform } from './vmf';
+
+  const LOG_ALPHA = Math.log(0.01), LOG_DECAY = Math.log(0.5) / 48, LOG_U = logUniform();
+  for (const lab of document.querySelectorAll<HTMLElement>('[data-read-sim]')) {
+    const nodes = JSON.parse(lab.querySelector('[data-nodes]')!.textContent!);
+    const input = (k: string) => lab.querySelector<HTMLInputElement>(`[data-i="${k}"]`)!;
+    const output = (k: string) => lab.querySelector<HTMLElement>(`[data-o="${k}"]`)!;
+    function update() {
+      const dt = +input('dt').value, expiry = input('expiry').checked, decay = Math.exp(dt * LOG_DECAY);
+      output('dt').textContent = `${dt} h`;
+      const rows: any[] = [{ name: 'New story', color: '--vs-amber', isNew: true, adv: 0, active: true }];
+      nodes.forEach((n: any, i: number) => {
+        const cos = +input(`c${i}`).value, mass = 10 ** +input(`m${i}`).value, kappa = +input(`k${i}`).value;
+        output(`c${i}`).textContent = fmt(cos); output(`m${i}`).textContent = fmt(mass, mass < 0.1 ? 3 : 2); output(`k${i}`).textContent = String(kappa);
+        const m = mass * decay, geo = kappa * cos, narrow = logNormalizer(kappa) - LOG_U, prior = Math.log(m) - LOG_ALPHA;
+        rows.push({ name: n.name, color: n.color, mass: m, geo, narrow, prior, adv: geo + narrow + prior, active: !(expiry && m < 0.1) });
+      });
+      const live = rows.filter((r) => r.active), top = Math.max(...live.map((r) => r.adv));
+      const z = live.reduce((s, r) => s + Math.exp(r.adv - top), 0);
+      rows.forEach((r) => (r.post = r.active ? Math.exp(r.adv - top) / z : 0));
+      const dot = (c: string) => `<span class="vs-dot" style="background:var(${c});margin-right:0.4rem"></span>`;
+      lab.querySelector('[data-body]')!.innerHTML = rows.map((r) => {
+        if (!r.active) return `<tr><td>${dot(r.color)}${r.name}</td><td class="num">${fmt(r.mass, 3)}</td><td colspan="4" style="color:var(--sl-color-gray-3)">expired: leaves before the read</td></tr>`;
+        if (r.isNew) return `<tr><td>${dot(r.color)}${r.name}</td><td class="num">α = 0.01</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">0.0</td></tr>`;
+        return `<tr><td>${dot(r.color)}${r.name}</td><td class="num">${fmt(r.mass, r.mass < 0.1 ? 3 : 2)}</td><td class="num">${fmt(r.geo, 1)}</td><td class="num">${fmt(r.narrow, 1)}</td><td class="num">${fmt(r.prior, 1)}</td><td class="num"><strong>${r.adv > 0 ? '+' : ''}${fmt(r.adv, 1)}</strong></td></tr>`;
+      }).join('');
+      lab.querySelector('[data-bars]')!.innerHTML = rows.map((r) => {
+        const p = r.post, txt = !r.active ? '—' : p > 0.9999 ? '≈ 100 %' : p < 1e-4 ? '≈ 0 %' : `${fmt(100 * p, 1)} %`;
+        return `<div class="vs-bar"><span>${r.name.split(' · ')[0]}</span><div class="vs-track"><div class="vs-fill" style="width:${(100 * p).toFixed(2)}%;background:var(${r.color})"></div></div><span class="vs-val">${txt}</span></div>`;
+      }).join('');
+      const best = rows.reduce((a, b) => (b.post > a.post ? b : a));
+      const v = lab.querySelector<HTMLElement>('[data-verdict]')!;
+      if (best.isNew) { v.className = 'vs-verdict birth'; v.innerHTML = '<strong>A node is born.</strong> No node explains the item better than a new story: a row opens with S = z, N = 1, n = 1.'; }
+      else {
+        const second = rows.filter((r) => r !== best && r.active).reduce((a, b) => (b.adv > a.adv ? b : a));
+        const gap = best.adv - second.adv;
+        v.className = 'vs-verdict';
+        v.innerHTML = `<strong>${best.name} wins.</strong> It leads the next option (${second.name}) by ${fmt(gap, 1)} nats, ${gap > 30 ? 'an astronomical factor' : `about ${fmt(Math.exp(gap), 0)} times more probable`}. The item is added to its S and N.`;
+      }
+    }
+    lab.querySelectorAll('input').forEach((el) => el.addEventListener('input', update));
+    update();
+  }
+</script>

@@ -1,0 +1,61 @@
+---
+---
+<div class="vs-lab" data-forgetting-lab>
+  <h4>Lab · Forgetting</h4>
+  <p class="vs-sub">A node received one item a day for the last 21 days and then nothing. Each bar is what one of those items still weighs in the node's sums today; the mass N is their sum, and expiry compares it with ε.</p>
+  <div class="vs-grid two">
+    <div>
+      <div class="vs-ctl"><label for="fl-h">half-life</label><output data-o="h"></output><input type="range" id="fl-h" data-i="h" min="0" max="9" step="1" value="4" /></div>
+      <div class="vs-ctl"><label for="fl-g">days since its last item</label><output data-o="g"></output><input type="range" id="fl-g" data-i="g" min="0" max="30" step="0.5" value="0" /></div>
+      <div class="vs-ctl"><label for="fl-e">expiry ε</label><output data-o="e"></output><input type="range" id="fl-e" data-i="e" min="0" max="4" step="1" value="3" /></div>
+      <div class="vs-readout" data-out style="margin-top:0.6rem"></div>
+    </div>
+    <svg viewBox="0 0 420 220" data-plot role="img" aria-label="Weight of each past item today." style="width:100%;height:auto"></svg>
+  </div>
+</div>
+
+<script>
+  import { fmt } from './vmf';
+
+  const EPS = [0, 1e-3, 1e-2, 0.1, 0.5];
+  const HALF_LIVES = [3, 6, 12, 24, 48, 96, 168, 336, 720, 2000];
+  const NS = 'http://www.w3.org/2000/svg';
+  for (const lab of document.querySelectorAll<HTMLElement>('[data-forgetting-lab]')) {
+    const svg = lab.querySelector<SVGSVGElement>('[data-plot]')!;
+    const input = (k: string) => +lab.querySelector<HTMLInputElement>(`[data-i="${k}"]`)!.value;
+    const el = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+      const e = document.createElementNS(NS, tag);
+      for (const a in attrs) e.setAttribute(a, String(attrs[a]));
+      if (text !== undefined) e.textContent = text;
+      svg.appendChild(e); return e;
+    };
+    function update() {
+      const h = HALF_LIVES[input('h')];
+      const gap = input('g'), eps = EPS[input('e')];
+      lab.querySelector('[data-o="h"]')!.textContent = h >= 48 ? `${h} h (${fmt(h / 24, 1)} days)` : `${h} h`;
+      lab.querySelector('[data-o="g"]')!.textContent = `${gap}`;
+      lab.querySelector('[data-o="e"]')!.textContent = eps ? String(eps) : 'off';
+      const weights = Array.from({ length: 21 }, (_, i) => 0.5 ** (((20 - i) * 24 + gap * 24) / h));
+      const mass = weights.reduce((a, b) => a + b, 0);
+      const L = 34, R = 410, T = 10, B = 180, w = (R - L) / 21;
+      svg.replaceChildren();
+      for (const v of [0, 0.5, 1]) {
+        const y = B - v * (B - T);
+        el('line', { x1: L, x2: R, y1: y, y2: y, stroke: 'var(--sl-color-gray-5)' });
+        el('text', { x: L - 6, y: y + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--sl-color-gray-3)' }, fmt(v, 1));
+      }
+      weights.forEach((v, i) => el('rect', { x: L + i * w + 1.5, y: B - v * (B - T), width: w - 3, height: Math.max(v * (B - T), 0.5), fill: 'var(--vs-blue)', rx: 1.5 }));
+      el('text', { x: L, y: B + 16, 'font-size': 11, fill: 'var(--sl-color-gray-3)' }, '21 days ago');
+      el('text', { x: R, y: B + 16, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--sl-color-gray-3)' }, gap ? `last item, ${gap} days ago` : 'last item, today');
+      el('text', { x: (L + R) / 2, y: B + 34, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--sl-color-gray-3)' }, 'the items, oldest to newest');
+      const recent = weights.slice(-7).reduce((a, b) => a + b, 0) / mass;
+      const expires = eps ? Math.max(0, (Math.log2(mass / eps) * h) / 24) : null;
+      lab.querySelector('[data-out]')!.innerHTML =
+        `Mass N today: <b>${fmt(mass, 2)}</b> (21 items written)<br>` +
+        `Share of the mass from the last 7 items: <b>${fmt(100 * recent, 0)} %</b><br>` +
+        (eps ? (mass < eps ? `<b style="color:var(--vs-amber)">The node has expired.</b>` : `It expires in <b>${fmt(expires!, 1)} more days</b> without items.`) : 'Expiry off: it stays until its row is needed.');
+    }
+    lab.querySelectorAll('input').forEach((e) => e.addEventListener('input', update));
+    update();
+  }
+</script>

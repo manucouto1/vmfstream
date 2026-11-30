@@ -1,0 +1,23 @@
+---
+// A code cell of docs/examples/<page>.py with the output it gave when scripts/run_examples.py ran it.
+import { Code } from '@astrojs/starlight/components';
+
+interface Props { page: string; name: string; caption?: string }
+const { page, name, caption } = Astro.props;
+const pages = import.meta.glob<{ default: Record<string, { code: string; output: string; files: string[]; seconds: number }> }>(
+  '../data/examples/*.json', { eager: true });
+const cell = pages[`../data/examples/${page}.json`]?.default[name];
+if (!cell) throw new Error(`no recorded cell ${page}/${name}: run scripts/run_examples.py ${page}`);
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const images = cell.files.filter((f) => /\.(svg|png)$/.test(f));
+---
+<div class="vs-cell">
+  <Code code={cell.code} lang="python" />
+  {(cell.output || images.length > 0) && (
+    <div class="vs-out" aria-label="Output">
+      <span class="vs-out-label">Output</span>
+      {cell.output && <pre>{cell.output}</pre>}
+      {images.map((f) => <img src={`${base}examples/${page}/${f}`} alt={caption ?? `Figure written by this cell: ${f}`} loading="lazy" />)}
+    </div>
+  )}
+</div>

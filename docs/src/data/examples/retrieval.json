@@ -1,0 +1,44 @@
+{
+ "query": {
+  "code": "query = memory.project(encoder.encode([\"Russian invasion of Ukraine\"])[0])\nhistory.query(query, time=hours_at(\"2022-02-24\"), k=3)",
+  "output": "[(5073, 0.6188776843033941), (4802, 0.5125656839229904), (5038, 0.46890935325831506)]",
+  "files": [],
+  "seconds": 0.76
+ },
+ "events": {
+  "code": "events = [(\"2020-03-11\", \"Coronavirus COVID-19 pandemic\"),\n          (\"2022-02-24\", \"Russian invasion of Ukraine\"),\n          (\"2023-10-07\", \"Hamas attack on Israel and war in Gaza\"),\n          (\"2016-11-08\", \"United States presidential election\")]\nqueries = memory.project(encoder.encode([q for _, q in events]))\nfor (day, text), q in zip(events, queries):\n    (node, cosine), (_, second) = history.query(q, time=hours_at(day), k=2)\n    items = history.items(node)\n    print(f\"{text[:38]:<38} node {node:>5}  cosine {cosine:.3f} (next {second:.3f})  \"\n          f\"born {day_of(hours[items[0]])}  {len(items):>5} items\")",
+  "output": "Coronavirus COVID-19 pandemic          node  3629  cosine 0.665 (next 0.629)  born 2020-02-10    161 items\nRussian invasion of Ukraine            node  5073  cosine 0.619 (next 0.513)  born 2022-02-08    495 items\nHamas attack on Israel and war in Gaza node  6207  cosine 0.641 (next 0.581)  born 2023-10-07    278 items\nUnited States presidential election    node   760  cosine 0.726 (next 0.581)  born 2016-10-05     19 items",
+  "files": [],
+  "seconds": 0.19
+ },
+ "miss": {
+  "code": "node = history.query(queries[3], time=hours_at(\"2016-11-08\"), k=1)[0][0]\nfor i in history.exemplars(node, central=3, diverse=0):\n    print(day_of(hours[i]), texts[i][:110])",
+  "output": "2017-04-28 Ilir Meta is elected the new President of Albania, winning 87 votes out of 140 members of the Assembly.\n2017-03-13 János Áder is re-elected President of Hungary by the National Assembly.\n2017-01-17 Antonio Tajani has been elected as new President of the European Parliament.",
+  "files": [],
+  "seconds": 0.02
+ },
+ "exemplars": {
+  "code": "ukraine = history.query(queries[1], time=hours_at(\"2022-02-24\"), k=1)[0][0]\nfor i in history.exemplars(ukraine, central=3, diverse=2, until=hours_at(\"2022-03-26\")):\n    print(day_of(hours[i]), texts[i][:110])",
+  "output": "2022-02-21 Russia says that it has killed five Ukrainian soldiers who tried to infiltrate its territory. Ukraine disputes\n2022-03-02 Russian Ground Forces say that they have captured the Black Sea port of Kherson. The Ukrainian Ministry of Def\n2022-02-24 Russian troops enter the Chernobyl Exclusion Zone. Ukraine says that Russian forces have captured the Chernoby\n2022-03-20 Bulgaria says it will end gas imports from Russia's Gazprom when its 10-year deal with Gazprom expires at the \n2022-02-24 Russia says that two Russian civilian ships have been hit by anti-ship missiles in the Sea of Azov, causing mu",
+  "files": [],
+  "seconds": 0.02
+ },
+ "active": {
+  "code": "alive = history.active(hours_at(\"2022-03-01\"), min_mass=0.1)\nprint(len(alive), \"nodes alive on 2022-03-01; the five heaviest:\")\nfor node, mass in sorted(alive.items(), key=lambda x: -x[1])[:5]:\n    first = history.exemplars(node, central=1, diverse=0, until=hours_at(\"2022-03-01\"))[0]\n    print(f\"node {node:>5}  mass {mass:5.1f}  {texts[first][:80]}\")",
+  "output": "56 nodes alive on 2022-03-01; the five heaviest:\nnode  5073  mass  52.6  Russian troops enter the Chernobyl Exclusion Zone. Ukraine says that Russian for\nnode  4988  mass  12.4  Canada, the European Union, the United Kingdom, the United States and Japan free\nnode  4802  mass   9.2  Russian forces strike the Kyiv TV Tower with a missile, causing a temporary disr\nnode  5026  mass   6.6  Kremlin Press Secretary Dmitry Peskov says that a Russian delegation has arrived\nnode  4972  mass   4.1  Hong Kong reports a record 1,325 new COVID-19 cases in the past 24 hours, bringi",
+  "files": [],
+  "seconds": 0.01
+ },
+ "nearest": {
+  "code": "memory.nearest(encoder.encode([\"Fall of the Assad regime in Syria\"])[0], k=3)",
+  "output": "[(5153, 0.4431310320241748), (7044, 0.428990885565141), (7043, 0.397418678937023)]",
+  "files": [],
+  "seconds": 0.03
+ },
+ "nearest-text": {
+  "code": "node = memory.nearest(encoder.encode([\"Fall of the Assad regime in Syria\"])[0], k=1)[0][0]\nfor i in history.exemplars(node, central=2, diverse=0):\n    print(day_of(hours[i]), texts[i][:110])",
+  "output": "2024-12-31 Ten Islamic State militants are killed by Puntland forces in an attempted attack involving suicide bombers on \n2024-12-19 The Military Operations Command forces take control of several towns in Raqqah Governorate, Syria.",
+  "files": [],
+  "seconds": 0.06
+ }
+}

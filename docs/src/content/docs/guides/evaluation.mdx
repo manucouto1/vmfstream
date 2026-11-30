@@ -1,0 +1,36 @@
+---
+title: Evaluation with labels
+description: B-cubed scores against reference stories, with the protocol of the literature, reproducing the paper's benchmark.
+---
+
+import Cell from '../../../components/Cell.astro';
+
+When a stream has reference labels, `vmfstream.metrics` measures how well the nodes match them. This page reproduces the paper's benchmark: its three test streams, News14, WCEP18 and WCEP19, encoded with `SentenceEncoder`, and the projection fitted on its development stream. The datasets are not distributed with vmfstream; the code is the same for any labelled stream.
+
+<Cell page="evaluation" name="data" />
+
+## B-cubed
+
+For each item, **B³ precision** is the share of the items in its node that share its label, and **recall** the share of the items with its label that share its node; both are averaged over items (Bagga and Baldwin, 1998). Precision falls when a node mixes stories, recall when a story is split over nodes, and F1 is their harmonic mean.
+
+## Sliding windows
+
+Published results in online story discovery score **sliding windows** of seven days, advanced one day at a time, and average over windows; each window is scored on the nodes the items were given when they arrived. `windowed_bcubed` reproduces that protocol, from the evaluation code of SCStory, which the paper follows:
+
+<Cell page="evaluation" name="scores" />
+
+These are the paper's numbers. With `Memory.main()` the scores are identical to the published ones (0.880, 0.825, 0.829); with `Memory()` they differ by at most 0.002 (published: 0.867, 0.811, 0.835), within what rounding moves them, because the soft write is sensitive to the precision of the arithmetic (see [Determinism and rounding](../reading-a-stream/#determinism-and-rounding)). Note that these runs use the published encoder: the paper's main result, B³ F1 of 0.899, 0.861 and 0.877, needs the adapted encoder, which vmfstream does not distribute yet.
+
+## Why windows
+
+Over the whole stream at once, the same assignment scores much lower:
+
+<Cell page="evaluation" name="whole" />
+
+Recall barely moves; precision collapses. A node lives for weeks or months and, over that time, gathers many stories that the labels keep apart; within a week it rarely holds more than one. The window protocol asks what an online system should answer: which items, among the recent ones, belong together.
+
+How finely a stream should be split is also a convention of the annotators. WCEP splits a long saga into separate events, while the memory keeps the saga in one node as long as its items keep arriving, and B³ counts that as merging.
+
+## Choosing hyperparameters
+
+The paper chose every hyperparameter once, on the development stream, and never looked at the test streams to choose. For a new kind of stream, do the same: choose `max_concentration`, `half_life` and `alpha` on a labelled sample with `windowed_bcubed`, then read the rest with those values unchanged.

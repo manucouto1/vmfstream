@@ -1,0 +1,56 @@
+---
+title: Thematic retrieval
+description: Find the node of a theme at a date, its representative items, and the nodes alive on a day.
+---
+
+import Cell from '../../../components/Cell.astro';
+
+The memory keeps no items, so retrieval runs on the [`History`](../../api/vmfstream/history/). Every output on this page comes from reading nine years of the [Wikipedia Current Events Portal](https://en.wikipedia.org/wiki/Portal:Current_events) (2016–2024, 49,090 items, CC BY-SA) with `Memory()`; see [Example data](../../getting-started/quickstart/#example-data). `hours_at` and `day_of` convert between dates and the stream's hours.
+
+## A theme at a date
+
+Write the theme as a short query, encode and project it like any item, and ask which nodes match it around a date:
+
+<Cell page="retrieval" name="query" />
+
+Only items from a week before to thirty days after the date count (`before=168`, `after=720`, in hours), and a node's centre is the mean of its items in that window, so the answer reflects the story as it was then. Without `time`, the whole stream counts.
+
+Four events, with the cosine of the second-best node for comparison:
+
+<Cell page="retrieval" name="events" />
+
+The first three nodes were born before or on the day of their event: the COVID-19 node on 10 February 2020, a month before the pandemic was declared; the Ukraine node in the prelude, two weeks before the invasion; the Gaza node on the day of the attack. The fourth is a miss, and worth looking at.
+
+## When the answer is wrong
+
+The 2016 United States election finds a node with a high cosine, 0.73, but only 19 items. Its exemplars show what it is:
+
+<Cell page="retrieval" name="miss" />
+
+A node of presidents elected elsewhere. The query matched the *kind* of news, the election of a president, rather than the American election. Two signs give such cases away: a node that is small for the event it should hold, and exemplars that do not mention it. Always read the exemplars.
+
+## Representative items
+
+`History.exemplars` returns the items closest to a node's recency-weighted centre, then a few chosen for diversity by maximal marginal relevance, skipping near-duplicates (the same report under several outlets). `until` restricts the node to its items up to a time, so the exemplars describe the story as it was then rather than at its end:
+
+<Cell page="retrieval" name="exemplars" />
+
+The first three are central: the fighting itself. The last two are the diverse ones and show what else the node had gathered within a month: energy sanctions, the war at sea.
+
+## Nodes alive on a day
+
+`History.active` gives the memory's working set at a moment: the nodes whose forgotten mass is still above a threshold, which could receive the next item.
+
+<Cell page="retrieval" name="active" />
+
+Five days into the invasion, the war node holds a mass of 53, four times the next one, and the other heavy nodes are its satellites: sanctions, the strikes on Kyiv, the negotiations. Below them, ordinary news goes on, here a COVID-19 wave in Hong Kong.
+
+## Nearest nodes, live
+
+During reading, `Memory.nearest` compares a query with the centres of the active nodes as they are now. At the end of the stream, three weeks after the fall of the Assad government:
+
+<Cell page="retrieval" name="nearest" />
+
+<Cell page="retrieval" name="nearest-text" />
+
+The best match is a broad node of armed conflict that has been alive since March 2022, with Syria among many fronts; its cosine, 0.44, is low. The live memory at a given moment knows only its active nodes, and a broad, long-lived node can absorb an event that a reader would consider separate. [Timelines](../timelines/) and the [explorer](../explorer/) help to see such nodes.

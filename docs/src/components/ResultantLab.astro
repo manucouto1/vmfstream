@@ -1,0 +1,78 @@
+---
+---
+<div class="vs-lab" data-resultant-lab>
+  <h4>Lab · Adding arrows</h4>
+  <p class="vs-sub">A drawing in two dimensions to see the idea. The κ values are those the same R̄ would give in 256 dimensions. Click the circle to add items to a node.</p>
+  <div class="vs-grid two">
+    <canvas class="vs-canvas" width="360" height="360" aria-label="Circle where items are added; the mean resultant is drawn."></canvas>
+    <div>
+      <div class="vs-row" style="margin-top:0">
+        <button type="button" data-preset="compact">Compact story</button>
+        <button type="button" data-preset="spread">Spread story</button>
+        <button type="button" data-preset="one">One item</button>
+        <button type="button" data-preset="clear">Clear</button>
+      </div>
+      <div class="vs-readout" data-out style="margin-top:0.8rem"></div>
+      <p style="font-size:0.85rem;color:var(--sl-color-gray-3)">The blue arrow is the sum divided by N + n₀; its length is R̄. With one item and no pseudo-mass, R̄ would be 1 and the concentration infinite: the node would accept only exact copies of its first item.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { concentration, fmt } from './vmf';
+
+  for (const lab of document.querySelectorAll<HTMLElement>('[data-resultant-lab]')) {
+    const cv = lab.querySelector('canvas')!;
+    const ctx = cv.getContext('2d')!;
+    const out = lab.querySelector<HTMLElement>('[data-out]')!;
+    let angles: number[] = [];
+    const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const preset = (spread: number) => {
+      angles = Array.from({ length: 8 }, (_, i) => 0.6 + spread * ((i / 7 - 0.5) * 2) * (0.6 + 0.4 * Math.abs(Math.sin(i * 1.7))));
+      draw();
+    };
+    function draw() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = cv.clientWidth || 360;
+      if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr); }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, w);
+      const c = w / 2, r = w * 0.4;
+      ctx.strokeStyle = color('--sl-color-gray-5'); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(c, c, r, 0, 2 * Math.PI); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(c - r - 8, c); ctx.lineTo(c + r + 8, c); ctx.moveTo(c, c - r - 8); ctx.lineTo(c, c + r + 8); ctx.stroke();
+      let sx = 0, sy = 0;
+      ctx.strokeStyle = color('--sl-color-gray-3'); ctx.globalAlpha = 0.35; ctx.lineWidth = 1;
+      for (const a of angles) { ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(c + r * Math.cos(a), c - r * Math.sin(a)); ctx.stroke(); sx += Math.cos(a); sy += Math.sin(a); }
+      ctx.globalAlpha = 1; ctx.fillStyle = color('--vs-amber');
+      for (const a of angles) { ctx.beginPath(); ctx.arc(c + r * Math.cos(a), c - r * Math.sin(a), 5, 0, 2 * Math.PI); ctx.fill(); }
+      const n = angles.length, len = Math.hypot(sx, sy), R = n ? len / (n + 1) : 0;
+      if (n) {
+        const ux = sx / len, uy = sy / len, ex = c + r * R * ux, ey = c - r * R * uy;
+        ctx.strokeStyle = color('--vs-blue'); ctx.fillStyle = color('--vs-blue'); ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(ex, ey); ctx.stroke();
+        const ang = Math.atan2(-(ey - c), ex - c);
+        ctx.beginPath(); ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - 11 * Math.cos(ang - 0.4), ey + 11 * Math.sin(ang - 0.4));
+        ctx.lineTo(ex - 11 * Math.cos(ang + 0.4), ey + 11 * Math.sin(ang + 0.4)); ctx.closePath(); ctx.fill();
+        ctx.setLineDash([4, 4]); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(c + r * ux, c - r * uy); ctx.stroke(); ctx.setLineDash([]);
+      }
+      if (!n) { out.textContent = 'Empty node. Click the circle to add items.'; return; }
+      const k = concentration(R);
+      out.innerHTML = `Items (N): <b>${n}</b><br>Length of the sum ‖S‖: <b>${fmt(len)}</b><br>R̄ = ‖S‖ / (N + 1): <b>${fmt(R, 3)}</b><br>κ in 256 dimensions: <b>${k > 5000 ? 'over 5,000' : fmt(k, 0)}</b><br>κ with a cap of 350: <b>${fmt(Math.min(k, 350), 0)}</b>`;
+    }
+    cv.addEventListener('click', (e) => {
+      const rect = cv.getBoundingClientRect();
+      angles.push(Math.atan2(-(e.clientY - rect.top - rect.height / 2), e.clientX - rect.left - rect.width / 2));
+      draw();
+    });
+    lab.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+      const p = b.dataset.preset;
+      if (p === 'compact') preset(0.22); else if (p === 'spread') preset(1.4);
+      else { angles = p === 'one' ? [0.6] : []; draw(); }
+    }));
+    new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    window.addEventListener('resize', draw);
+    preset(0.22);
+  }
+</script>

@@ -1,0 +1,58 @@
+{
+ "load": {
+  "code": "import numpy as np\n\nportal = np.load(\"portal.npz\")\ntexts = portal[\"texts\"]\nhours = portal[\"hours\"]            # since 2016-01-01\nembeddings = portal[\"embeddings\"]  # 1,024 numbers per item\nreference = np.load(\"reference.npy\")\nprint(f\"{len(texts):,} items over {hours[-1] / 24:,.0f} days\")\nprint(texts[0])\nembeddings.shape, reference.shape",
+  "output": "49,090 items over 3,287 days\nA shooting takes place at a pub in Tel Aviv, Israel, leaving two dead and eight injured. The gunman managed to escape and possibly killed his accomplice, an Arab taxi driver, whose body was found nearby. The police identified the shooter as 30 year old muslim Nisa'at Melkham from Ar'ara and searched his home.\n((49090, 1024), (4519, 1024))",
+  "files": [],
+  "seconds": 0.48
+ },
+ "dates": {
+  "code": "from datetime import date, timedelta\n\nstart = date.fromisoformat(str(portal[\"start\"]))\n\ndef hours_at(day):\n    return (date.fromisoformat(day) - start).days * 24.0\n\ndef day_of(t):\n    return start + timedelta(hours=float(t))",
+  "output": "",
+  "files": [],
+  "seconds": 0.0
+ },
+ "encode": {
+  "code": "from vmfstream.encode import SentenceEncoder\n\nencoder = SentenceEncoder()\nfresh = encoder.encode(list(texts[:3]))\nfresh.shape, float(np.abs(fresh - embeddings[:3]).max())",
+  "output": "((3, 1024), 8.543673902750015e-05)",
+  "files": [],
+  "seconds": 12.02
+ },
+ "read": {
+  "code": "from vmfstream import Memory\n\nmemory = Memory()  # the analytic configuration\nmemory.fit_projection(reference)\nhistory = memory.read(embeddings, hours)\nprint(f\"{history.node.max() + 1:,} nodes born\")\nprint(f\"{len(memory.nodes())} in the table at the end\")",
+  "output": "7,075 nodes born\n256 in the table at the end",
+  "files": [],
+  "seconds": 26.51
+ },
+ "summary": {
+  "code": "for s in history.summary()[:5]:\n    print(f\"node {s.node:>5} {s.size:>5} items\",\n          f\"{day_of(s.first)} to {day_of(s.last)}\")",
+  "output": "node  5153  3451 items 2022-03-20 to 2024-12-31\nnode  3709  2198 items 2020-03-09 to 2021-03-03\nnode     0  1474 items 2016-01-01 to 2017-07-28\nnode  3749  1204 items 2020-03-23 to 2022-02-21\nnode  3864  1170 items 2020-06-02 to 2022-01-25",
+  "files": [],
+  "seconds": 0.15
+ },
+ "query": {
+  "code": "query = memory.project(encoder.encode([\"Russian invasion of Ukraine\"])[0])\nmatches = history.query(query, time=hours_at(\"2022-02-24\"), k=3)\nmatches",
+  "output": "[(5073, 0.6188776843033941), (4802, 0.5125656839229904), (5038, 0.46890935325831506)]",
+  "files": [],
+  "seconds": 0.11
+ },
+ "exemplars": {
+  "code": "node = matches[0][0]\nfor i in history.exemplars(node, central=3, diverse=2, until=hours_at(\"2022-03-26\")):\n    print(day_of(hours[i]), texts[i][:100])",
+  "output": "2022-02-21 Russia says that it has killed five Ukrainian soldiers who tried to infiltrate its territory. Ukrain\n2022-03-02 Russian Ground Forces say that they have captured the Black Sea port of Kherson. The Ukrainian Minis\n2022-02-24 Russian troops enter the Chernobyl Exclusion Zone. Ukraine says that Russian forces have captured th\n2022-03-20 Bulgaria says it will end gas imports from Russia's Gazprom when its 10-year deal with Gazprom expir\n2022-02-24 Russia says that two Russian civilian ships have been hit by anti-ship missiles in the Sea of Azov,",
+  "files": [],
+  "seconds": 0.0
+ },
+ "timeline": {
+  "code": "from vmfstream.viz import timeline\n\nfig = timeline(history, top=8)\nfig.savefig(\"timeline.svg\", bbox_inches=\"tight\")",
+  "output": "",
+  "files": [
+   "timeline.svg"
+  ],
+  "seconds": 0.98
+ },
+ "step": {
+  "code": "live = Memory().fit_projection(reference)\nfor e, t in zip(embeddings[:3], hours[:3]):\n    print(live.step(e, t))\nlive.save(\"memory.npz\")\nMemory.load(\"memory.npz\").nodes().mass",
+  "output": "Step(node=0, born=True, probability=1.0, new_story=1.0, surprise=-344.3348756540148)\nStep(node=1, born=True, probability=0.9999999992170956, new_story=0.9999999992170956, surprise=-339.71975513795644)\nStep(node=0, born=False, probability=0.9265275232131279, new_story=0.07347243770148036, surprise=-341.6424156863069)\narray([1.9265, 1.    ])",
+  "files": [],
+  "seconds": 3.46
+ }
+}

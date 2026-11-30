@@ -1,0 +1,45 @@
+---
+title: Overview
+description: What happens to a text from the moment it arrives until it is stored, on the paper's architecture figure.
+---
+
+:::tip[The idea in one paragraph]
+Each story is an accumulator: a sum of arrows that points where its texts point. When a text arrives, the memory asks every accumulator how likely it is to have produced it, compares that with the probability that the text starts a new story, and adds the text to the winner. As time passes every sum shrinks, so recent texts weigh more than old ones.
+:::
+
+<figure class="vs-paper">
+  <div class="vs-paper-scroll"><img src="../../figures/arquitectura.svg" alt="The paper's architecture figure: input and encoding at the bottom, the recurrent cell in the middle, the state table on the right, and the memory's space drawn as a sphere." /></div>
+  <figcaption class="vs-caption">One step of the model, from the paper. The dashed parts, a learned predictor of when a node comes back, are off in every reported experiment and are not part of vmfstream. <a class="vs-paper-open" href="../../figures/arquitectura.svg">Open the figure full size</a>.</figcaption>
+</figure>
+
+## Reading the figure from the bottom
+
+**Input and encoding** (grey panel). An item arrives with its time $t$. A frozen sentence encoder, `all-roberta-large-v1`, turns each sentence into a vector of $D = 1024$ numbers, and the item becomes the mean of its unit sentence vectors, $e_t$. The projection then subtracts a mean, keeps $d = 256$ principal directions ($P$) and scales the result to length one: the item is now a point $z_t$ on the sphere $S^{d-1}$. Only the mean and $P$ are fitted, once, on a sample that is not the stream. In vmfstream this is `SentenceEncoder` and `Memory.fit_projection`; [The projection](../projection/) explains why it is a PCA.
+
+**The cell** (white panel, once per item). Four operations, left to right:
+
+1. **Prior.** The elapsed time $\Delta t = t - t_{\text{prev}}$ forgets every node's mass, and the prior of node $k$ becomes $\log N_k + \Delta t \log \lambda$; the new-story slot has $\log \alpha$.
+2. **Read.** Each node is a von Mises–Fisher density $f_k$ around its centre. The posterior $r_{tk} \propto \pi_{tk} f_k(z_t)$ is a softmax over the nodes and the new-story slot ([The read](../reading/)).
+3. **Forget and write.** All statistics are multiplied by $\lambda^{\Delta t}$, then the item is added to its node: $z_t$ to the sum $S_k$, one to the mass $N_k$ ([Writing and birth](../writing/)).
+4. **Birth.** If the new-story slot wins, $z_t$ opens a node in a free row.
+
+**The state** (right). A table with one row per node: the sum $S_k \in \mathbb{R}^d$ and the mass $N_k$ (plus a pseudo-mass $n_k$, not drawn). This table is all the memory keeps ([What the memory keeps](../state/)). It is passed from one step to the next, like the hidden state of a recurrent network, but nothing in it is learned by gradient.
+
+**The sphere** (bottom right) shows what the read means geometrically: a node is a cap around its centre $\mu_k$, narrower as its concentration $\kappa_k$ grows; an item that falls in a cap goes to that node (☆), and an item far from every cap is surprising and opens a node (○).
+
+## In code
+
+The whole figure is one call per item:
+
+```python
+step = memory.step(embedding, time)   # read, forget, write, maybe birth
+step.node, step.born, step.surprise
+```
+
+and `memory.read(embeddings, times)` runs it over a stream and keeps the record of every decision in a [`History`](../../api/vmfstream/history/), outside the memory. Every analysis in the library, retrieval, timelines, the [explorer](../../guides/explorer/), is built on that record.
+
+## Where to go next
+
+- New to the mathematics? [Background ideas](../primer/) introduces each concept from scratch, with a lab on how cosines behave in 256 dimensions.
+- Want to see it move? The [playground](../playground/) runs the memory in your browser on two months of news, with the hyperparameters on sliders.
+- Want to see a whole stream? The [memory explorer](../../guides/explorer/) shows nine years of the Wikipedia Current Events Portal, day by day, node by node.

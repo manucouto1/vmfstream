@@ -1,0 +1,34 @@
+{
+ "raw": {
+  "code": "def random_cosines(x, pairs=20_000):\n    u = x / np.linalg.norm(x, axis=1, keepdims=True)\n    i, j = rng.integers(0, len(x), size=(2, pairs))\n    c = np.einsum(\"nd,nd->n\", u[i], u[j])\n    low, high = np.percentile(c, [5, 95])\n    return f\"mean {c.mean():5.2f}, 90% between {low:5.2f} and {high:4.2f}\"\n\n\nprint(\"development stream, raw:\", random_cosines(reference))\nprint(\"Portal stream, raw:     \", random_cosines(embeddings))",
+  "output": "development stream, raw: mean  0.29, 90% between  0.06 and 0.69\nPortal stream, raw:      mean  0.11, 90% between -0.04 and 0.31",
+  "files": [],
+  "seconds": 2.0
+ },
+ "centred": {
+  "code": "from vmfstream import Projection\n\non_dev = Projection(256).fit(reference)\non_portal = Projection(256).fit(embeddings[hours < 24 * 366])  # the Portal's first year, 2016\nprint(\"development, fitted on development:\", random_cosines(on_dev.transform(reference)))\nprint(\"Portal, fitted on development:     \", random_cosines(on_dev.transform(embeddings)))\nprint(\"Portal, fitted on Portal 2016:     \", random_cosines(on_portal.transform(embeddings)))",
+  "output": "development, fitted on development: mean  0.01, 90% between -0.24 and 0.54\nPortal, fitted on development:      mean  0.11, 90% between -0.06 and 0.35\nPortal, fitted on Portal 2016:      mean  0.01, 90% between -0.15 and 0.22",
+  "files": [],
+  "seconds": 14.6
+ },
+ "explained": {
+  "code": "explained = memory.projection.explained\nprint(f\"variance kept by the 256 directions: {explained.sum():.1%}\")\nprint(f\"by the first 16: {explained[:16].sum():.1%};  by the first 64: {explained[:64].sum():.1%}\")",
+  "output": "variance kept by the 256 directions: 97.3%\nby the first 16: 61.7%;  by the first 64: 84.2%",
+  "files": [],
+  "seconds": 0.0
+ },
+ "variance-figure": {
+  "code": "import matplotlib.pyplot as plt\n\nfig, ax = plt.subplots(figsize=(6, 2.4))\nax.plot(np.arange(1, 257), np.cumsum(explained), color=\"#2F6F9F\")\nax.set(xlabel=\"principal directions kept, d\", ylabel=\"share of variance\", ylim=(0, 1))\nfor side in (\"right\", \"top\"):\n    ax.spines[side].set_visible(False)\nfig.savefig(\"variance.svg\", bbox_inches=\"tight\")",
+  "output": "",
+  "files": [
+   "variance.svg"
+  ],
+  "seconds": 0.06
+ },
+ "neighbours": {
+  "code": "history = memory.read(z, hours, projected=True)\nsame = []\nfor node in history.largest(200):\n    idx = history.items(node)\n    a, b = rng.choice(idx, 50), rng.choice(idx, 50)\n    same.append(np.einsum(\"nd,nd->n\", z[a], z[b])[a != b])\nsame = np.concatenate(same)\nprint(\"two items of the same node:\", f\"mean {same.mean():5.2f}, 90% between \"\n      f\"{np.percentile(same, 5):5.2f} and {np.percentile(same, 95):4.2f}\")",
+  "output": "two items of the same node: mean  0.45, 90% between  0.14 and 0.72",
+  "files": [],
+  "seconds": 20.12
+ }
+}

@@ -1,0 +1,63 @@
+---
+title: Reading a stream
+description: Inputs, step versus read, continuing a stream, saving, inspecting, speed and determinism.
+---
+
+import Cell from '../../../components/Cell.astro';
+
+Every cell on this page ran on the Wikipedia Current Events Portal stream described in [Example data](../../getting-started/quickstart/#example-data); the output under each one is what it printed.
+
+## Inputs
+
+The memory reads two arrays: one sentence embedding per item, from any encoder, and the arrival times, non-decreasing, in the unit of `half_life` (hours by default). Before reading, fit the projection on a **reference sample** that is not the stream itself: a development stream, or the first weeks of the source. It is the only part fitted to data, and it is fitted once.
+
+`Memory.project` shows what the memory will read: every item becomes a unit vector of `d` numbers.
+
+<Cell page="reading" name="project" />
+
+If you already have unit vectors in the memory's space, skip the projection with `projected=True`. The result is the node of each item; identities are the order of birth, so the first items open nodes 0, 1, 2 and the stream keeps returning to node 0.
+
+<Cell page="reading" name="read-projected" />
+
+## `step`: one item at a time
+
+`Memory.read` is a loop over `Memory.step`, which returns a [`Step`](../../api/vmfstream/memory/) and keeps no record. It suits a live system that receives items one by one:
+
+<Cell page="reading" name="step" />
+
+The first item always opens a node: the memory is empty. The third goes back to node 0 with probability 0.93, and the new-story slot keeps the rest. The surprise is a negative number because it is the logarithm of a *density* on a sphere of 256 dimensions, which can be far above 1; only its differences mean something. [The read](../../concepts/reading/#surprise) explains it.
+
+## Continuing a stream
+
+A stream can be read in several calls; pass the history back to keep one record. Reading in two halves gives exactly the same nodes as reading at once, because the memory carries its whole state between calls:
+
+<Cell page="reading" name="continue" />
+
+## Inspecting the memory now
+
+`Memory.nodes()` returns the active nodes as they are after the last item: identity, mass, concentration, centre and time of birth. At the end of the Portal stream, 31 December 2024, the table is full (256 rows) and the heaviest node holds a mass of 16:
+
+<Cell page="reading" name="nodes" />
+
+## Saving
+
+The memory saves its configuration, projection and table; the history, everything about every item. The memory stays small whatever the stream's length; the history grows with it (here, 49,090 points of 256 numbers in single precision).
+
+<Cell page="reading" name="save" />
+
+```python
+memory = Memory.load("memory.npz")
+history = History.load("history.npz")
+```
+
+## Speed
+
+Each step compares the item with at most `max_nodes` centres of `d` numbers, so the cost per item does not grow with the stream. In practice the sentence encoder costs far more per item than the memory.
+
+<Cell page="reading" name="speed" />
+
+## Determinism and rounding
+
+Reading is deterministic: the same stream, configuration and projection give the same nodes, item by item, with no sampling and no random initialisation. Each item is decided once, with the memory as it was before it, and never revised; another order would give another partition, as with any online method.
+
+It is not, however, insensitive to rounding. A near tie at a birth changes everything after it, so changes at the level of floating-point rounding, a different BLAS, another number of threads, single instead of double precision, can change node identities, mostly with the soft write. In the paper, perturbations of $10^{-6}$ moved B³ F1 by a standard deviation of 0.001 to 0.002 on the test streams. Compare runs by their scores and their stories, not by node numbers.

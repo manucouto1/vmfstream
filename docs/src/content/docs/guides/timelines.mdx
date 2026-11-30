@@ -1,0 +1,42 @@
+---
+title: Timelines and trajectories
+description: Mass of each node over time, the path of its centre, and its concentration as the story moves.
+---
+
+import Cell from '../../../components/Cell.astro';
+
+The memory forgets, but its record does not. Because every statistic is a sum of the items written to a node, the [`History`](../../api/vmfstream/history/) can recompute a node's mass, centre and concentration at any past time, exactly with the hard write and from each item's share in its own node with the soft write. The outputs on this page come from the Portal stream read with `Memory()` ([Example data](../../getting-started/quickstart/#example-data)).
+
+First, three nodes to follow, found by query as in [Thematic retrieval](../retrieval/):
+
+<Cell page="timelines" name="find" />
+
+## Mass over time
+
+`History.masses` recomputes the forgotten mass of nodes on a regular grid. A node's mass is roughly how many items it received in the last couple of half-lives, so its peak marks the busiest days of the story:
+
+<Cell page="timelines" name="masses" />
+
+`vmfstream.viz.timeline` draws the mass of the largest nodes as bands, here labelled by each node's most central item:
+
+<Cell page="timelines" name="timeline" caption="Mass of the eight largest nodes of the Portal stream, 2016 to 2024, labelled by their most central item." />
+
+The largest nodes are recurring kinds of report, such as daily COVID-19 counts, rather than single events; their bands stay up for months. A single event, like an attack, makes a narrow spike that thins within days.
+
+## Trajectory of a centre
+
+The centre of a node moves as it receives items: old items weigh less in the sum, new ones turn it towards themselves. `History.trajectory` returns the centre on a grid of times, computed as the memory computes it:
+
+<Cell page="timelines" name="trajectory" />
+
+The Ukraine node was born on 8 February 2022 from a single item of the prelude. In a week its centre had turned far from that item (cosine 0.53); it then held steady through the invasion, and kept drifting slowly as the war moved on, until its last items in August. The node followed the story; no new node was needed for each phase. The same curve for the three nodes:
+
+<Cell page="timelines" name="drift-figure" caption="Cosine between each node's centre and its first centre, by days since birth." />
+
+## Concentration over time
+
+`History.statistics` returns mass, concentration and centre at any times, recomputed with the memory's own formulas. The Ukraine node never reached the cap: its κ stayed around 200, a broad node for a story with many fronts.
+
+<Cell page="timelines" name="statistics" />
+
+To see every node at once, day by day, open the [memory explorer](../explorer/).

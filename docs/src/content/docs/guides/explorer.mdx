@@ -1,0 +1,67 @@
+---
+title: Memory explorer
+description: Follow nine years of a news stream day by day, see what the memory holds, and inspect any node or item.
+template: splash
+tableOfContents: false
+---
+
+<div class="vs-explorer">
+  <iframe src="../../demo/explorer-portal.html" title="Memory explorer: the Wikipedia Current Events Portal, 2016 to 2024" loading="lazy"></iframe>
+</div>
+
+<style>{`
+  :root:has(.vs-explorer) { --sl-content-width: 100%; }
+  .vs-explorer iframe {
+    display: block; width: 100%; border: 1px solid var(--sl-color-hairline); border-radius: 0.75rem;
+    height: max(560px, calc(100dvh - var(--sl-nav-height) - 7rem));
+  }
+  .vs-explorer-text { max-width: 45rem; }
+`}</style>
+
+<script>{`
+  const frame = document.querySelector('.vs-explorer iframe');
+  const send = () => frame?.contentWindow?.postMessage({ theme: document.documentElement.dataset.theme }, '*');
+  frame?.addEventListener('load', send);
+  new MutationObserver(send).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+`}</script>
+
+<div class="vs-explorer-text">
+
+The Wikipedia Current Events Portal from 2016 to 2024, read with `Memory()`. It opens on 3 March 2022, a week into the invasion of Ukraine. Press **Play**, drag the timeline, click anything. The panel also opens [on its own, full screen](../../demo/explorer-portal.html).
+
+
+
+## The four panels
+
+**The sphere** shows the memory at the end of the chosen day. Every item is a point, coloured by the node it went to, and fades as the memory forgets it, with the memory's half-life. The coloured caps are the nodes' von Mises–Fisher densities: the colour says which node is most probable at each place, the intensity how much probability there is compared with the uniform density of a new story. Where the sphere stays grey, an arriving item would open a new story.
+
+**The timeline** shows the mass the memory holds over the whole stream: the twelve largest nodes in colour, all the others in grey. A band grows while its node receives items and thins with the half-life once they stop. Drag it to move through the days; click a band to inspect its node.
+
+**The memory on this day** lists the rows of the memory's table, heaviest first, with each node's mass, its concentration κ, its age and the items it received that day. Nodes born that day are marked in green; nodes that left are listed at the end. Below, a log of the day: the busiest nodes, the births and the departures. With `Memory()` expiry is off, so a node leaves only when the table is full and a new node takes the row of the lightest one.
+
+**The inspector** opens on whatever you click. For a node: when it was born and when it left, its mass, concentration and drift over its life (the cosine between its centre and its first one), its exemplars up to the chosen day, its latest items, and the nodes closest to it. For an item: its text, its node, its surprise and the best options of its read, with each option's advantage over a new story in nats, which explains why the item went where it went. The search box finds items by their text.
+
+## What is real and what is not
+
+- Every point is an item, coloured by the node the memory gave it on arrival. Which nodes are in memory on each day, their masses, the births and the departures are what the memory did.
+- Concentration, drift and nearest nodes are recomputed from the history with `History.statistics`, in the memory's 256 dimensions. With the soft write of `Memory()` the history keeps only each item's share in its own node, so these values miss the tiny slivers of other items; with hard write they are exact.
+- The options of each read come from the read itself (`Memory.read(..., candidates=3)`).
+- The positions on the sphere come from a spherical UMAP (output metric haversine), which takes the 256-dimensional points to the surface of an ordinary sphere. It keeps which items are neighbours, not distances or angles: two caps far apart in the drawing are not necessarily dissimilar.
+- So each cap's concentration is refitted to the 3-D positions. It is not the κ the memory decides with in 256 dimensions; that one is in the table and the inspector.
+- Caps are drawn for nodes with mass of at least 0.1, and points for items whose weight is at least 0.01, so that the drawing can be read.
+
+## Make your own
+
+```python
+from vmfstream import Memory
+from vmfstream.viz import explorer_html, sphere_layout
+
+memory = Memory().fit_projection(reference)
+history = memory.read(embeddings, hours, candidates=3)   # keep the options of every read
+layout = sphere_layout(history)                          # spherical UMAP, from d dimensions to S²
+explorer_html(history, "explorer.html", layout=layout, titles=texts, start=start_date)
+```
+
+The page is a single HTML file with the data inside; it needs internet access only to load three.js.
+
+</div>

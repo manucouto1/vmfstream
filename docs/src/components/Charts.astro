@@ -1,0 +1,73 @@
+---
+interface Props { kind: 'threshold' | 'decay' }
+const { kind } = Astro.props;
+---
+<figure class="vs-fig">
+  <svg data-chart={kind} viewBox="0 0 640 300" role="img" aria-label={kind === 'threshold' ? 'Least cosine for a node to beat a new story, against its concentration.' : 'Mass of a node against days without new items.'}></svg>
+  <figcaption class="vs-caption">
+    {kind === 'threshold'
+      ? 'Least cosine for a node to beat the new-story slot, by its concentration, with d = 256 and α = 0.01. The two curves, mass 1 and mass 20, almost coincide: mass barely moves the threshold.'
+      : 'Mass of a node that stops receiving items, with a half-life of 48 hours. The dashed line is the expiry threshold ε = 0.1 of the main configuration.'}
+  </figcaption>
+</figure>
+
+<script>
+  import { fmt, logNormalizer, logUniform } from './vmf';
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag: string, attrs: Record<string, string | number>, parent: Element, text?: string) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) e.textContent = text;
+    parent.appendChild(e);
+    return e;
+  };
+  const LOG_U = logUniform(), LOG_ALPHA = Math.log(0.01);
+  const threshold = (k: number, m: number) => (LOG_U - logNormalizer(k) + LOG_ALPHA - Math.log(m)) / k;
+
+  for (const svg of document.querySelectorAll('svg[data-chart="threshold"]')) {
+    const L = 58, R = 610, T = 20, B = 250;
+    const kx = (k: number) => L + ((k - 20) / 580) * (R - L), cy = (c: number) => B - (c / 0.7) * (B - T);
+    for (let c = 0; c <= 0.7001; c += 0.1) {
+      el('line', { x1: L, x2: R, y1: cy(c), y2: cy(c), class: 'grid' }, svg);
+      el('text', { x: L - 8, y: cy(c) + 4, 'text-anchor': 'end', 'font-size': 11, class: 'muted' }, svg, fmt(c, 1));
+    }
+    [100, 200, 300, 400, 500, 600].forEach((k) => el('text', { x: kx(k), y: B + 18, 'text-anchor': 'middle', 'font-size': 11, class: 'muted' }, svg, String(k)));
+    el('line', { x1: L, x2: R, y1: B, y2: B, class: 'axis' }, svg);
+    el('text', { x: (L + R) / 2, y: B + 38, 'text-anchor': 'middle', 'font-size': 12, class: 'muted' }, svg, 'concentration of the node, κ');
+    el('text', { x: 14, y: (T + B) / 2, 'text-anchor': 'middle', 'font-size': 12, class: 'muted', transform: `rotate(-90 14 ${(T + B) / 2})` }, svg, 'least cosine');
+    [350, 500].forEach((k) => { el('line', { x1: kx(k), x2: kx(k), y1: T, y2: B, class: 'axis dash' }, svg); el('text', { x: kx(k) + 4, y: T + 12, 'font-size': 11, class: 'muted' }, svg, `cap ${k}`); });
+    ([[1, 'c-blue', 't-blue', 'mass 1', -8], [20, 'c-green', 't-green', 'mass 20', 16]] as const).forEach(([m, cls, tc, label, off]) => {
+      let d = '';
+      for (let k = 20; k <= 600; k += 5) d += `${d ? 'L' : 'M'}${kx(k).toFixed(1)},${cy(Math.max(0, threshold(k, m))).toFixed(1)}`;
+      el('path', { d, class: cls }, svg);
+      el('text', { x: R - 4, y: cy(threshold(600, m)) + off, 'text-anchor': 'end', 'font-size': 11, class: tc }, svg, label);
+    });
+    for (const [k, dx, dy, anchor] of [[350, -8, -10, 'end'], [120, 8, 16, 'start']] as const) {
+      const c = threshold(k, 1);
+      el('circle', { cx: kx(k), cy: cy(c), r: 4, class: 'd-blue' }, svg);
+      el('text', { x: kx(k) + dx, y: cy(c) + dy, 'text-anchor': anchor, 'font-size': 11, class: 't-blue' }, svg, `κ = ${k} → cosine ${fmt(c, 2)}`);
+    }
+  }
+
+  for (const svg of document.querySelectorAll('svg[data-chart="decay"]')) {
+    const L = 52, R = 610, T = 20, B = 245, H = 48;
+    const dx = (d: number) => L + (d / 14) * (R - L), my = (m: number) => B - (m / 5) * (B - T);
+    for (let m = 0; m <= 5; m++) { el('line', { x1: L, x2: R, y1: my(m), y2: my(m), class: 'grid' }, svg); el('text', { x: L - 8, y: my(m) + 4, 'text-anchor': 'end', 'font-size': 11, class: 'muted' }, svg, String(m)); }
+    for (let d = 0; d <= 14; d += 2) el('text', { x: dx(d), y: B + 18, 'text-anchor': 'middle', 'font-size': 11, class: 'muted' }, svg, String(d));
+    el('line', { x1: L, x2: R, y1: B, y2: B, class: 'axis' }, svg);
+    el('text', { x: (L + R) / 2, y: B + 38, 'text-anchor': 'middle', 'font-size': 12, class: 'muted' }, svg, 'days without new items');
+    el('text', { x: 14, y: (T + B) / 2, 'text-anchor': 'middle', 'font-size': 12, class: 'muted', transform: `rotate(-90 14 ${(T + B) / 2})` }, svg, 'mass N');
+    el('line', { x1: L, x2: R, y1: my(0.1), y2: my(0.1), class: 'c-amber dash' }, svg);
+    el('text', { x: R, y: my(0.1) - 6, 'text-anchor': 'end', 'font-size': 11, class: 't-amber' }, svg, 'ε = 0.1: expires');
+    ([[5, 'c-blue', 't-blue', 'd-blue'], [1, 'c-green', 't-green', 'd-green']] as const).forEach(([m0, cls, tc, dc]) => {
+      let d = '';
+      for (let x = 0; x <= 14.001; x += 0.1) d += `${d ? 'L' : 'M'}${dx(x).toFixed(1)},${my(m0 * 0.5 ** ((x * 24) / H)).toFixed(1)}`;
+      el('path', { d, class: cls }, svg);
+      const days = (Math.log2(m0 / 0.1) * H) / 24;
+      el('circle', { cx: dx(days), cy: my(0.1), r: 4, class: dc }, svg);
+      el('text', { x: dx(days), y: my(0.1) - 12, 'text-anchor': 'middle', 'font-size': 11, class: tc }, svg, `${fmt(days, 1)} days`);
+      el('text', { x: dx(0) + 8, y: my(m0) + (m0 === 1 ? -6 : 14), 'font-size': 11, class: tc }, svg, `initial mass ${m0}`);
+    });
+  }
+</script>
