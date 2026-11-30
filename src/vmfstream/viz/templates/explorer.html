@@ -32,6 +32,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,.row:focus-visible
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed=true],.read .preset[aria-pressed=true]{background:var(--blue);color:var(--surface);border-color:var(--blue)}
 .read .preset{font-family:var(--mono);font-size:.78rem;padding:2px 9px}
+.read button.unread{color:var(--muted);font-style:italic}.read .preset.unread{border-style:dashed}
+.read .fail{color:var(--red)}
 .read .stat{margin-left:auto;font-family:var(--mono);font-size:.75rem;color:var(--muted);white-space:nowrap}
 .read .stat b{color:var(--fg);font-weight:600}
 .cover{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--muted);font-family:var(--mono);font-size:.9rem;z-index:5;text-align:center;padding:24px}
@@ -115,25 +117,31 @@ const DATA = /*DATA*/null;
   const PAL = ["#2F6F9F","#D08C2E","#3B7D4F","#6B4C9A","#B5523B","#2E9AA6","#A68A5B","#C2649A","#6E8B2E","#4E5FB0","#8E5B2E","#5F7A96"];
   const LN2 = Math.LN2, EPS_MASS = 0.1, EPS_W = 0.01, KMAX3 = 400, TOPN = Math.min(DATA.top, PAL.length);
   const cover = document.getElementById('cover');
-  if (!window.DecompressionStream || !window.THREE){ cover.textContent = !window.THREE ? 'three.js did not load: the explorer needs internet access.' : 'This browser cannot open the explorer (it lacks DecompressionStream).'; return; }
+  if ((!window.DecompressionStream && !DATA.server) || !window.THREE){ cover.textContent = !window.THREE ? 'three.js did not load: the explorer needs internet access.' : 'This browser cannot open the explorer (it lacks DecompressionStream).'; return; }
 
   // ------------------------------------------------------------------ data
   const TYPES = {int8:Int8Array, uint16:Uint16Array, int16:Int16Array, int32:Int32Array, float32:Float32Array, float64:Float64Array};
   async function unpack(p){
     if (p == null) return null;
-    const text = atob(p.data), bytes = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
-    const buf = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    let buf;
+    if (p.url){ // served (vmfstream.viz.serve)
+      const res = await fetch(p.url); if (!res.ok) throw new Error(p.url + ': ' + res.status); buf = await res.arrayBuffer();
+    } else { // inside the page (explorer_html)
+      const text = atob(p.data), bytes = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+      buf = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    }
     return p.dtype === 'json' ? JSON.parse(new TextDecoder().decode(buf)) : new TYPES[p.dtype](buf);
   }
   const [T, LAYOUT, Q, TEXT] = await Promise.all([unpack(DATA.times), unpack(DATA.layout), unpack(DATA.points), unpack(DATA.text)]);
   const N = DATA.n;
-  const READINGS = await Promise.all(DATA.readings.map(async (r, id) => {
+  async function decodeReading(r, id){
     const node = Int32Array.from(await unpack(r.node)), surprise = Float32Array.from(await unpack(r.surprise), v => v/10);
     const share = r.share ? Float64Array.from(await unpack(r.share), v => v/65535) : new Float64Array(N).fill(1);
     const cand = r.candidates ? {k:r.candidates.k, node:await unpack(r.candidates.node), advantage:await unpack(r.candidates.advantage), posterior:await unpack(r.candidates.posterior)} : null;
     const [en, et] = await Promise.all([unpack(r.ended.node), unpack(r.ended.time)]), ended = Array.from(en, (k, j) => [k, et[j]]);
     return {id, config:r.config, preset:r.preset, births:r.births, node, share, surprise, ended, cand};
-  }));
+  }
+  const READINGS = await Promise.all(DATA.readings.map(decodeReading));
   const POS = new Float32Array(N*3); for (let i = 0; i < N; i++){ POS[3*i] = LAYOUT[3*i]; POS[3*i+1] = LAYOUT[3*i+2]; POS[3*i+2] = LAYOUT[3*i+1]; }
   const day0 = Math.floor(T[0]/24), DAY = new Int32Array(N); for (let i = 0; i < N; i++) DAY[i] = Math.floor(T[i]/24) - day0;
   const DAYS = DAY[N-1] + 1;
@@ -464,7 +472,7 @@ self.onmessage = (e) => { const m = e.data;
   }
   function showHelp(){
     $('insp-h').textContent = 'Inspector';
-    let html = '<p class="muted">Click a point to see its item and why it went where it went. Click a cap, a row of the memory or a band of the timeline to inspect a node. Drag the timeline or use ← → to change the day.' + (READINGS.length > 1 ? ' The bar above switches to the same stream read with other settings; a selected item or node is kept.' : '') + '</p><h4>Largest nodes</h4><div class="legend">';
+    let html = '<p class="muted">Click a point to see its item and why it went where it went. Click a cap, a row of the memory or a band of the timeline to inspect a node. Drag the timeline or use ← → to change the day.' + (READINGS.length > 1 || SERVER ? ' The bar above switches to the same stream read with other settings; a selected item or node is kept.' + (SERVER ? ' Values in italics have not been read yet: choosing one makes the library read the stream with it, which takes a while on a long stream.' : '') : '') + '</p><h4>Largest nodes</h4><div class="legend">';
     const tops = []; for (let k = 0; k < K; k++) if (TOP[k] >= 0) tops.push(k); tops.sort((a, b) => TOP[a] - TOP[b]);
     for (const k of tops) html += '<button type="button" data-node="' + k + '"><span class="num" style="background:' + PAL[TOP[k]] + '">' + (TOP[k] + 1) + '</span><span>' + esc(labelOf(k)) + '<br><span class="muted mono" style="font-size:.7rem">#' + k + ' · ' + ND.size[k] + ' items · ' + esc(fmtDate(BDAY[k])) + ' – ' + esc(fmtDate(dayOfT(T[itemsOf(k)[itemsOf(k).length - 1]]))) + '</span></span></button>';
     $('insp').innerHTML = html + '</div>';
@@ -536,7 +544,8 @@ self.onmessage = (e) => { const m = e.data;
 
   // -------------------------------------------------------------- the reading bar
   // Every hyperparameter that differs among the readings, with the values found. Choosing a value switches to the
-  // reading that has it and differs least from the current one (the first such reading on a tie).
+  // reading that has it and otherwise the current settings; if there is none, in a page that carries its readings, to
+  // the one that differs least (the first on a tie), and in a served page, to a reading made then by the library.
   const NAMES = {
     half_life: ['half-life', v => v % 24 === 0 && v >= 168 ? v/24 + ' d' : v + ' h', 'How fast the memory forgets: an item weighs half after this time.'],
     max_concentration: ['concentration cap', v => String(v), 'The tightest a node can get. A lower cap makes nodes wider, so fewer of them.'],
@@ -546,8 +555,20 @@ self.onmessage = (e) => { const m = e.data;
     prior_mass: ['prior mass', v => String(v), 'Pseudo-mass a node is born with.'],
     max_nodes: ['rows', v => String(v), 'Rows of the memory table.'],
   };
-  const AXES = Object.keys(READINGS[0].config).filter(key => new Set(READINGS.map(r => JSON.stringify(r.config[key]))).size > 1)
-    .map(key => ({key, values:[...new Set(READINGS.map(r => r.config[key]))].sort((a, b) => a - b)}));
+  const SERVER = DATA.server;
+  function axes(){
+    const keys = SERVER ? Object.keys(SERVER.grid) : Object.keys(READINGS[0].config).filter(key => new Set(READINGS.map(r => JSON.stringify(r.config[key]))).size > 1);
+    return keys.map(key => ({key, values:[...new Set([...(SERVER ? SERVER.grid[key] : []), ...READINGS.map(r => r.config[key])])].sort((a, b) => a - b)}));
+  }
+  let AXES = axes();
+  const sameConfig = (a, b) => Object.keys(a).every(k => a[k] === b[k]);
+  const findReading = config => READINGS.find(r => sameConfig(r.config, config));
+  // What a button leads to: a reading, or (served) a configuration to read.
+  function targetFor(key, value){
+    const want = {...R.config, [key]:value}, exact = findReading(want);
+    return exact ? {reading:exact} : SERVER ? {config:want} : {reading:nearest(key, value)};
+  }
+  const describe = config => AXES.filter(a => config[a.key] !== R.config[a.key]).map(a => { const [name, show] = NAMES[a.key] || [a.key, String]; return name + ' ' + show(config[a.key]); }).join(', ');
   function nearest(key, value){
     let best = null, score = -1;
     for (const r of READINGS){
@@ -557,22 +578,50 @@ self.onmessage = (e) => { const m = e.data;
     }
     return best;
   }
-  let target = null;
+  let target = null, failure = '';
+  const button = (t, label, tip, pressed, cls) => t.reading
+    ? '<button type="button" class="' + cls + '" data-reading="' + t.reading.id + '" aria-pressed="' + pressed + '" title="' + esc(tip + (SUMMARY.has(t.reading.id) ? '' : ' (being prepared)')) + '">' + esc(label) + '</button>'
+    : '<button type="button" class="' + cls + ' unread" data-config="' + esc(JSON.stringify(t.config)) + '" aria-pressed="false" title="' + esc(tip + ': not read yet, the library reads it when chosen') + '">' + esc(label) + '</button>';
   function renderRead(){
     if (!R) return;
-    const presets = READINGS.filter(r => r.preset);
-    let html = presets.length ? '<span class="grp">' + presets.map(r => '<button type="button" class="preset" data-reading="' + r.id + '" aria-pressed="' + (r === R) + '" title="The library\'s ' + esc(r.preset) + ' configuration">' + esc(r.preset) + '</button>').join('') + '</span>' : '';
+    AXES = axes();
+    const presets = SERVER ? Object.entries(SERVER.presets).map(([name, config]) => { const r = findReading(config); return [name, r ? {reading:r} : {config}]; })
+      : READINGS.filter(r => r.preset).map(r => [r.preset, {reading:r}]);
+    let html = presets.length ? '<span class="grp">' + presets.map(([name, t]) => button(t, name, 'The library\'s ' + name + ' configuration', t.reading === R, 'preset')).join('') + '</span>' : '';
     for (const a of AXES){
       const [name, show, help] = NAMES[a.key] || [a.key, String, ''];
       html += '<span class="grp"><span title="' + esc(help) + '">' + esc(name) + '</span><span class="seg" role="group" aria-label="' + esc(name) + '">'
-        + a.values.map(v => { const r = nearest(a.key, v); return '<button type="button" data-reading="' + r.id + '" aria-pressed="' + (R.config[a.key] === v) + '" title="' + esc(name + ' ' + show(v)) + (SUMMARY.has(r.id) ? '' : ' (being prepared)') + '">' + esc(show(v)) + '</button>'; }).join('') + '</span></span>';
+        + a.values.map(v => button(targetFor(a.key, v), show(v), name + ' ' + show(v), R.config[a.key] === v, '')).join('') + '</span></span>';
     }
     const alive = ND.ended.filter(e => e == null).length, largest = Math.max(...ND.size), ready = READINGS.filter(r => SUMMARY.has(r.id)).length;
-    html += '<span class="stat">' + (target && target !== R ? 'reading… · ' : '') + '<b>' + K.toLocaleString('en-GB') + '</b> nodes born · <b>' + alive + '</b> in memory at the end · largest <b>' + largest.toLocaleString('en-GB') + '</b> items'
+    const busy = !target || target === R ? '' : target.started != null
+      ? 'the library is reading ' + esc(describe(target.config) || 'it') + '… ' + Math.round((performance.now() - target.started)/1000) + ' s · '
+      : 'reading… · ';
+    html += '<span class="stat">' + (failure ? '<span class="fail">' + esc(failure) + '</span> · ' : '') + busy + '<b>' + K.toLocaleString('en-GB') + '</b> nodes born · <b>' + alive + '</b> in memory at the end · largest <b>' + largest.toLocaleString('en-GB') + '</b> items'
       + (READINGS.length > 1 && ready < READINGS.length ? ' · ' + ready + '/' + READINGS.length + ' readings ready' : '') + '</span>';
     $('read').innerHTML = html;
   }
-  $('read').addEventListener('click', e => { const b = e.target.closest('[data-reading]'); if (b) switchTo(READINGS[+b.dataset.reading]); });
+  $('read').addEventListener('click', e => {
+    const b = e.target.closest('[data-reading], [data-config]'); if (!b) return;
+    failure = '';
+    if (b.dataset.reading != null) switchTo(READINGS[+b.dataset.reading]); else readOnDemand(JSON.parse(b.dataset.config));
+  });
+  // A reading the page does not have: the server reads it with the library, then the page switches to it.
+  async function readOnDemand(config){
+    const known = findReading(config); if (known) return switchTo(known);
+    const job = {config, started:performance.now()}; target = job; renderRead();
+    const tick = setInterval(() => { if (target === job) renderRead(); }, 1000);
+    try {
+      const res = await fetch('read', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(config)});
+      if (!res.ok) throw new Error(await res.text());
+      const meta = await res.json();
+      let reading = findReading(meta.config);
+      if (!reading){ reading = await decodeReading(meta, READINGS.length); READINGS.push(reading); }
+      if (target === job){ target = null; await switchTo(reading); }
+    } catch (err){
+      if (target === job){ target = null; failure = 'could not read: ' + (err.message || err); }
+    } finally { clearInterval(tick); renderRead(); }
+  }
   async function switchTo(r){
     if (r === R && !target) return;
     // what to keep selected: an item stays; a node is followed through its latest item by this day

@@ -25,12 +25,11 @@ import numpy as np
 
 from vmfstream import History, Memory
 from vmfstream.viz import explorer_html, sphere_layout
+from vmfstream.viz.explorer import GRID as AXES
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".cache/explorer"
 PRESETS = [Memory().config(), Memory.main().config()]
-AXES = {"half_life": [12.0, 24.0, 48.0, 96.0, 168.0], "max_concentration": [150.0, 250.0, 350.0, 500.0, 1000.0],
-        "alpha": [1e-4, 1e-2, 1.0], "expiry": [0.0, 0.1, 0.5], "hard_write": [False, True]}
 
 
 def configurations() -> list[dict]:

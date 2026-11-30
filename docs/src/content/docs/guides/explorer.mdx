@@ -50,21 +50,33 @@ The numbers below are those of the readings in the page, counted with the Python
 - So each cap's concentration is refitted to the 3-D positions. It is not the κ the memory decides with in 256 dimensions; that one is in the table and the inspector.
 - Caps are drawn for nodes with mass of at least 0.1, and points for items whose weight is at least 0.01, so that the drawing can be read.
 
-## Make your own
+## Explore your own stream
+
+Read the stream as usual, then open the explorer on it. `serve` starts a small service on this machine and opens the page in the browser:
 
 ```python
 from vmfstream import Memory
-from vmfstream.viz import explorer_html, sphere_layout
+from vmfstream.viz import serve
 
 memory = Memory().fit_projection(reference)
-history = memory.read(embeddings, hours, candidates=3)   # keep the options of every read
-layout = sphere_layout(history)                          # spherical UMAP, from d dimensions to S²
-explorer_html(history, "explorer.html", layout=layout, titles=texts, start=start_date)
-
-# other settings on the same stream, offered in the bar
-variants = [Memory(half_life=h).fit_projection(reference).read(embeddings, hours) for h in (24.0, 96.0)]
-explorer_html(history, "explorer.html", layout=layout, titles=texts, start=start_date, variants=variants)
+points = memory.project(embeddings)                          # the stream on the memory's sphere
+history = memory.read(points, hours, projected=True, candidates=3)   # keep the options of every read
+serve(history, points=points, titles=texts, start=start_date)       # Ctrl-C to stop
 ```
 
-The page is a single HTML file with the data inside; it needs internet access only to load three.js. The points take about one byte per coordinate and item, and each reading a few hundred kilobytes per 50,000 items. `scripts/build_explorer.py` builds the documentation's explorer this way.
+With `points`, the bar offers every setting of the grid and the two presets, not only the readings you made. A value in italics has not been read yet: choosing it makes the library read the stream with it, there, with `Memory.read`, and the page switches to the new reading when it is done. On the Portal stream (49,090 items) that takes about half a minute; a reading made once is kept for the session, and with `cache="readings/"` across sessions. Readings are made one at a time, and `explorer.readings` holds all of them.
 
+The service listens only on this machine (`host="0.0.0.0"` shares it with the local network) and sends nothing elsewhere; the page loads three.js from a CDN. The positions on the sphere come from `sphere_layout` (spherical UMAP), computed when `serve` starts unless you pass `layout=`; on a long stream it takes a while, so keep it if you will serve again. In a notebook, `explorer = serve(..., block=False)` returns at once, and `explorer.stop()` ends it.
+
+## Write it to a file
+
+`explorer_html` writes the same page as a single HTML file with the data inside, to send or publish (the explorer of these docs is one). It carries only the readings you give it:
+
+```python
+from vmfstream.viz import explorer_html, sphere_layout
+
+variants = [Memory(half_life=h).fit_projection(reference).read(embeddings, hours) for h in (24.0, 96.0)]
+explorer_html(history, "explorer.html", layout=sphere_layout(history), titles=texts, start=start_date, variants=variants)
+```
+
+The points take about one byte per coordinate and item, and each reading a few hundred kilobytes per 50,000 items. `scripts/build_explorer.py` builds the documentation's explorer this way.

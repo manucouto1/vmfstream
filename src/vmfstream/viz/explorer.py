@@ -4,7 +4,7 @@ between readings of the same stream with other hyperparameters."""
 import base64
 import gzip
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from importlib.resources import files
 from pathlib import Path
@@ -15,40 +15,87 @@ from vmfstream.history import History
 from vmfstream.memory import Memory
 from vmfstream.viz.sphere import sphere_layout
 
+# The values the page offers for each setting when it can read on demand (serve); the docs' explorer reads them all.
+GRID = {"half_life": [12.0, 24.0, 48.0, 96.0, 168.0], "max_concentration": [150.0, 250.0, 350.0, 500.0, 1000.0],
+        "alpha": [1e-4, 1e-2, 1.0], "expiry": [0.0, 0.1, 0.5], "hard_write": [False, True]}
 
-def _pack(array: np.ndarray, dtype: str) -> dict:
-    """An array as gzip-compressed, base64-encoded little-endian bytes, for the page to decode."""
-    data = np.ascontiguousarray(array, dtype=np.dtype(dtype).newbyteorder("<")).tobytes()
-    return {"dtype": dtype, "data": base64.b64encode(gzip.compress(data, mtime=0)).decode("ascii")}
+Pack = Callable[[object, str], dict]
 
 
-def _pack_text(texts: list[str]) -> dict:
-    data = json.dumps([" ".join(str(t).split()) for t in texts], ensure_ascii=False).encode("utf-8")
-    return {"dtype": "json", "data": base64.b64encode(gzip.compress(data, mtime=0)).decode("ascii")}
+def _bytes(value: object, dtype: str) -> bytes:
+    """An array as little-endian bytes, or texts as UTF-8 JSON."""
+    if dtype == "json":
+        return json.dumps([" ".join(str(t).split()) for t in value], ensure_ascii=False).encode("utf-8")
+    return np.ascontiguousarray(value, dtype=np.dtype(dtype).newbyteorder("<")).tobytes()
+
+
+def _inline(value: object, dtype: str) -> dict:
+    """Gzip-compressed and base64-encoded, for a page that carries its data."""
+    return {"dtype": dtype, "data": base64.b64encode(gzip.compress(_bytes(value, dtype), mtime=0)).decode("ascii")}
+
+
+def _presets(dim: int) -> dict:
+    """The library's two configurations, by name."""
+    return {"Memory()": Memory(dim=dim).config(), "Memory.main()": Memory.main(dim=dim).config()}
 
 
 def _preset(config: dict) -> str | None:
     """The name of the library's configuration this one is, if any."""
-    for name, memory in (("Memory()", Memory(dim=config["dim"])), ("Memory.main()", Memory.main(dim=config["dim"]))):
-        if config == memory.config():
-            return name
-    return None
+    return next((name for name, preset in _presets(config["dim"]).items() if preset == config), None)
 
 
-def _reading(history: History) -> dict:
+def _reading(history: History, pack: Pack) -> dict:
+    ended = sorted(history.ended)
     reading = {
         "config": history.config, "preset": _preset(history.config), "births": int(history.node.max()) + 1,
-        "node": _pack(history.node, "uint16" if history.node.max() < 65535 else "int32"),
-        "share": None if history.config["hard_write"] else _pack(np.round(history.share * 65535), "uint16"),
-        "surprise": _pack(np.clip(np.round(history.surprise * 10), -32767, 32767), "int16"),  # tenths of a nat
-        "ended": {"node": _pack(sorted(history.ended), "int32"),
-                  "time": _pack([history.ended[k] for k in sorted(history.ended)], "float64")},
+        "node": pack(history.node, "uint16" if history.node.max() < 65535 else "int32"),
+        "share": None if history.config["hard_write"] else pack(np.round(history.share * 65535), "uint16"),
+        "surprise": pack(np.clip(np.round(history.surprise * 10), -32767, 32767), "int16"),  # tenths of a nat
+        "ended": {"node": pack(ended, "int32"), "time": pack([history.ended[k] for k in ended], "float64")},
     }
     if history.traced:
-        reading["candidates"] = {"k": history.traced, "node": _pack(history.candidates.reshape(-1), "int32"),
-                                 "advantage": _pack(history.advantage.reshape(-1), "float32"),
-                                 "posterior": _pack(history.posterior.reshape(-1), "float32")}
+        reading["candidates"] = {"k": history.traced, "node": pack(history.candidates.reshape(-1), "int32"),
+                                 "advantage": pack(history.advantage.reshape(-1), "float32"),
+                                 "posterior": pack(history.posterior.reshape(-1), "float32")}
     return reading
+
+
+def _check(history: History, variants: Sequence[History]) -> None:
+    for other in variants:
+        if len(other) != len(history) or not np.array_equal(other.times, history.times):
+            raise ValueError("every variant must read the same items at the same times")
+    configs = [history.config] + [other.config for other in variants]
+    if len({json.dumps(c, sort_keys=True) for c in configs}) < len(configs):
+        raise ValueError("two readings have the same configuration")
+
+
+def _payload(history: History, variants: Sequence[History], layout: np.ndarray | None, titles: list[str] | None,
+             start: datetime | None, initial_day: int, top: int, title: str, home: str | None, pack: Pack,
+             server: dict | None = None) -> dict:
+    """What the page needs: the items (times, sphere positions, points at 8 bits, texts) and every reading."""
+    xyz = sphere_layout(history) if layout is None else np.asarray(layout)
+    points = history.points.astype(np.float64)
+    scale = np.maximum(np.abs(points).max(1, keepdims=True), 1e-12)
+    return {
+        "title": title, "home": home, "start": None if start is None else start.timestamp(),
+        "initial_day": int(initial_day), "top": int(top), "n": len(history), "dim": int(points.shape[1]),
+        "times": pack(history.times, "float64"), "layout": pack(xyz, "float32"),
+        "points": pack(np.clip(np.round(points * 127 / scale), -127, 127), "int8"),
+        "text": None if titles is None else pack(titles, "json"),
+        "readings": [_reading(h, pack) for h in (history, *variants)],
+        "server": server,
+    }
+
+
+def _page(data: dict) -> str:
+    """The page with its engine and data in place."""
+    root = files("vmfstream.viz").joinpath("templates")
+    engine = root.joinpath("engine.js").read_text(encoding="utf-8")
+    payload = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
+    title = data["title"].replace("&", "&amp;").replace("<", "&lt;")
+    return (root.joinpath("explorer.html").read_text(encoding="utf-8")
+            .replace("/*ENGINE*/", engine.replace("</", "<\\/")).replace("/*DATA*/null", payload)
+            .replace("__TITLE__", title))
 
 
 def explorer_html(history: History, path: str | Path, layout: np.ndarray | None = None, titles: list[str] | None = None,
@@ -72,6 +119,8 @@ def explorer_html(history: History, path: str | Path, layout: np.ndarray | None 
     of every item) as :meth:`History.statistics`, :meth:`History.centre` and
     :meth:`History.exemplars` do, on the items' points stored at 8 bits per coordinate.
 
+    To explore without writing a file, and to read other settings on demand, see :func:`serve`.
+
     Positions on the sphere come from :func:`sphere_layout`; the caps drawn there are refitted to
     those 3-D positions. Everything is in the file, compressed: the points take about ``n * d``
     bytes, each reading some 0.3 MB per 50,000 items. The page needs internet access for three.js.
@@ -91,30 +140,8 @@ def explorer_html(history: History, path: str | Path, layout: np.ndarray | None 
     Returns:
         The path written.
     """
-    for other in variants:
-        if len(other) != len(history) or not np.array_equal(other.times, history.times):
-            raise ValueError("every variant must read the same items at the same times")
-    configs = [history.config] + [other.config for other in variants]
-    if len({json.dumps(c, sort_keys=True) for c in configs}) < len(configs):
-        raise ValueError("two readings have the same configuration")
-    xyz = sphere_layout(history) if layout is None else np.asarray(layout)
-    points = history.points.astype(np.float64)
-    scale = np.maximum(np.abs(points).max(1, keepdims=True), 1e-12)
-    data = {
-        "title": title, "home": home, "start": None if start is None else start.timestamp(),
-        "initial_day": int(initial_day), "top": int(top), "n": len(history), "dim": int(points.shape[1]),
-        "times": _pack(history.times, "float64"), "layout": _pack(xyz, "float32"),
-        "points": _pack(np.clip(np.round(points * 127 / scale), -127, 127), "int8"),
-        "text": None if titles is None else _pack_text(titles),
-        "readings": [_reading(h) for h in (history, *variants)],
-    }
-    root = files("vmfstream.viz").joinpath("templates")
-    engine = root.joinpath("engine.js").read_text(encoding="utf-8")
-    payload = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
-    page = (root.joinpath("explorer.html").read_text(encoding="utf-8")
-            .replace("/*ENGINE*/", engine.replace("</", "<\\/"))
-            .replace("/*DATA*/null", payload)
-            .replace("__TITLE__", title.replace("&", "&amp;").replace("<", "&lt;")))
+    _check(history, variants)
+    data = _payload(history, variants, layout, titles, start, initial_day, top, title, home, _inline)
     path = Path(path)
-    path.write_text(page, encoding="utf-8")
+    path.write_text(_page(data), encoding="utf-8")
     return path
