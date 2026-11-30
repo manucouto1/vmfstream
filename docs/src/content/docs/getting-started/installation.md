@@ -29,4 +29,4 @@ vmfstream is not yet on PyPI or conda-forge. Until it is, install from the repos
 
 ## Development
 
-The repository uses [uv](https://docs.astral.sh/uv/). `uv sync --all-extras` builds the environment; `uv run pytest` runs the tests. The documentation lives in `docs/` (Starlight): `scripts/run_examples.py` runs the code cells of `docs/examples/` and records their output, `scripts/build_demo.py` and `scripts/build_playground.py` build the explorer and the playground data, and `npm run build` in `docs/` builds the site.
+The repository uses [uv](https://docs.astral.sh/uv/). `uv sync --all-extras` builds the environment; `uv run pytest` runs the tests. The documentation lives in `docs/` (Starlight): `scripts/run_examples.py` runs the code cells of `docs/examples/` and records their output, `scripts/build_demo.py` builds the figures of the guides, `scripts/build_explorer.py` the explorer (on the cluster, `scripts/build_explorer.sh`), and `npm run build` in `docs/` builds the site.

@@ -43,7 +43,7 @@ After reading the nine years of the Portal with `Memory()` (the [quickstart](../
 <Cell page="concepts" name="read" />
 <Cell page="concepts" name="state" />
 
-All 256 rows are in use, but only 55 nodes still hold a mass above 0.1: the rest are stories that ended weeks ago, fading but not removed, because `Memory()` has no expiry and a row is only reused when a new node needs it. Of the live nodes, more than half sit at the cap: the spiral is real, and the cap is what bounds it. The [playground](../playground/) lets you move the cap and watch the effect.
+All 256 rows are in use, but only 55 nodes still hold a mass above 0.1: the rest are stories that ended weeks ago, fading but not removed, because `Memory()` has no expiry and a row is only reused when a new node needs it. Of the live nodes, more than half sit at the cap: the spiral is real, and the cap is what bounds it. In the [memory explorer](../../explorer/) you can change the cap and watch the effect.
 
 :::note[What the memory does not keep]
 No texts, no embeddings and no list of members: only sums and masses. With `max_nodes = 256` and `d = 256` the node table is 256 × 256 numbers, whatever the length of the stream. The record of which item went to which node is the memory's output, kept by [`History`](../../api/vmfstream/history/).

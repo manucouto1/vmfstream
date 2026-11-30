@@ -85,10 +85,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: docs/package-lock.json
-      - name: The playground's TypeScript memory gives the same node as Python for every item
+      - name: The explorer's JavaScript engine summarises a reading as the Python library does
         run: |
-          uv run --locked python scripts/playground_reference.py
-          node --experimental-strip-types scripts/check_playground.mjs
+          uv run --locked python scripts/engine_reference.py
+          node scripts/check_engine.mjs
       - run: npm ci
         working-directory: docs
       - run: npx astro build

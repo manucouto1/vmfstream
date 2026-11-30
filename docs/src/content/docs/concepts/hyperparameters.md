@@ -24,4 +24,4 @@ Times are in hours by default because `half_life = 48` is. Any unit works if `ha
 
 ## Choosing your own
 
-The cap and the half-life set how finely a stream is cut into stories. For a stream of a very different pace or kind than news, choose them on a labelled sample with [`vmfstream.metrics.windowed_bcubed`](../../guides/evaluation/). To get a feel for each one first, move it in the [playground](../playground/). The paper also chooses the granularity without labels, by the silhouette of the memory's clusters; that selector is on the [roadmap](../../background/roadmap/).
+The cap and the half-life set how finely a stream is cut into stories. For a stream of a very different pace or kind than news, choose them on a labelled sample with [`vmfstream.metrics.windowed_bcubed`](../../guides/evaluation/). To get a feel for each one first, change it in the [memory explorer](../../explorer/), which holds the Portal read with each setting changed in turn. The paper also chooses the granularity without labels, by the silhouette of the memory's clusters; that selector is on the [roadmap](../../background/roadmap/).

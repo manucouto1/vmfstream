@@ -15,14 +15,27 @@ button,select,input{font:inherit;font-size:.85rem;color:var(--fg);background:var
 button{cursor:pointer}button:hover{border-color:var(--blue)}
 button:focus-visible,input:focus-visible,select:focus-visible,.row:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 .app{height:100vh;height:100dvh;display:grid;gap:8px;padding:8px max(8px, env(safe-area-inset-right, 0px)) 8px max(8px, env(safe-area-inset-left, 0px));
-  grid-template-columns:minmax(250px,23%) minmax(0,1fr) minmax(290px,27%);grid-template-rows:auto minmax(0,1fr) 132px;
-  grid-template-areas:"bar bar bar" "mem stage insp" "time time time"}
+  grid-template-columns:minmax(250px,23%) minmax(0,1fr) minmax(290px,27%);grid-template-rows:auto auto minmax(0,1fr) 132px;
+  grid-template-areas:"bar bar bar" "read read read" "mem stage insp" "time time time"}
 .bar{grid-area:bar;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .bar .brand{font-weight:600;margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bar .brand a{font-weight:400;font-size:.85rem;color:var(--blue);text-decoration:none;margin-right:10px}.bar .brand a:hover{text-decoration:underline}
 .bar .day{display:flex;align-items:center;gap:4px}
 .bar output{font-family:var(--mono);font-size:.85rem;min-width:9.5em;text-align:center}
 .bar input[type=search]{width:15em}
 .bar label{display:flex;gap:5px;align-items:center;color:var(--muted);font-size:.85rem}
+.read{grid-area:read;display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.read .grp{display:flex;align-items:center;gap:6px}
+.read .grp > span{color:var(--muted);font-size:.75rem;font-family:var(--mono);letter-spacing:.04em;cursor:help}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:2px 8px;font-size:.78rem;font-family:var(--mono)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true],.read .preset[aria-pressed=true]{background:var(--blue);color:var(--surface);border-color:var(--blue)}
+.read .preset{font-family:var(--mono);font-size:.78rem;padding:2px 9px}
+.read .stat{margin-left:auto;font-family:var(--mono);font-size:.75rem;color:var(--muted);white-space:nowrap}
+.read .stat b{color:var(--fg);font-weight:600}
+.cover{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--muted);font-family:var(--mono);font-size:.9rem;z-index:5;text-align:center;padding:24px}
+.cover[hidden]{display:none}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .panel h3{font-size:.7rem;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:500;margin:0;padding:9px 11px 5px}
 .mem{grid-area:mem}.insp{grid-area:insp}
@@ -65,21 +78,23 @@ table.cand th{font-weight:500;color:var(--muted);font-size:.7rem}table.cand .num
 .legend .num{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:#fff;font-family:var(--mono);font-size:10px;font-weight:600}
 @media (max-width:900px){
   html,body{height:auto}
-  .app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 62vh 112px auto auto;grid-template-areas:"bar" "stage" "time" "insp" "mem"}
-  .insp,.mem{max-height:80vh}.bar input[type=search]{width:100%;flex:1 1 100%}
+  .app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 62vh 112px auto auto;grid-template-areas:"bar" "read" "stage" "time" "insp" "mem"}
+  .insp,.mem{max-height:80vh}.read .stat{white-space:normal;margin-left:0}.bar input[type=search]{width:100%;flex:1 1 100%}
 }
 </style>
 </head>
 <body>
+<div class="cover" id="cover">Loading the memory…</div>
 <div class="app">
   <header class="bar">
-    <div class="brand">__TITLE__</div>
+    <div class="brand" id="brand">__TITLE__</div>
     <div class="day"><button type="button" id="prev" aria-label="Previous day">‹</button><output id="date"></output><button type="button" id="next" aria-label="Next day">›</button></div>
     <button type="button" id="play">▶ Play</button>
     <select id="speed" aria-label="Speed"><option value="1">1 day per step</option><option value="3">3 days per step</option><option value="7" selected>1 week per step</option><option value="30">1 month per step</option></select>
     <label><input type="checkbox" id="rotate"> Rotate</label>
     <input type="search" id="search" placeholder="Search the items…" aria-label="Search the items">
   </header>
+  <section class="read" id="read" aria-label="The reading shown: hyperparameters of the memory"></section>
   <section class="panel mem" aria-label="The memory on this day">
     <h3>Memory on this day</h3>
     <div class="sum" id="sum"></div>
@@ -92,43 +107,124 @@ table.cand th{font-weight:500;color:var(--muted);font-size:.7rem}table.cand .num
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script type="text/plain" id="engine">/*ENGINE*/</script>
 <script>
 const DATA = /*DATA*/null;
-(function(){
+(async function(){
   "use strict";
   const PAL = ["#2F6F9F","#D08C2E","#3B7D4F","#6B4C9A","#B5523B","#2E9AA6","#A68A5B","#C2649A","#6E8B2E","#4E5FB0","#8E5B2E","#5F7A96"];
-  const CFG = DATA.config, HALF = CFG.half_life, LN2 = Math.LN2, EPS_MASS = 0.1, EPS_W = 0.01, KMAX3 = 400, KC = DATA.traced;
-  const IT = DATA.items, ND = DATA.nodes, TEXT = DATA.text;
-  const N = IT.t.length, K = ND.size.length, T = IT.t, NODE = IT.node, W = IT.share;
-  const POS = new Float32Array(N*3); for (let i = 0; i < N; i++){ POS[3*i] = IT.x[i]; POS[3*i+1] = IT.z[i]; POS[3*i+2] = IT.y[i]; }
+  const LN2 = Math.LN2, EPS_MASS = 0.1, EPS_W = 0.01, KMAX3 = 400, TOPN = Math.min(DATA.top, PAL.length);
+  const cover = document.getElementById('cover');
+  if (!window.DecompressionStream || !window.THREE){ cover.textContent = !window.THREE ? 'three.js did not load: the explorer needs internet access.' : 'This browser cannot open the explorer (it lacks DecompressionStream).'; return; }
+
+  // ------------------------------------------------------------------ data
+  const TYPES = {int8:Int8Array, uint16:Uint16Array, int16:Int16Array, int32:Int32Array, float32:Float32Array, float64:Float64Array};
+  async function unpack(p){
+    if (p == null) return null;
+    const text = atob(p.data), bytes = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    const buf = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    return p.dtype === 'json' ? JSON.parse(new TextDecoder().decode(buf)) : new TYPES[p.dtype](buf);
+  }
+  const [T, LAYOUT, Q, TEXT] = await Promise.all([unpack(DATA.times), unpack(DATA.layout), unpack(DATA.points), unpack(DATA.text)]);
+  const N = DATA.n;
+  const READINGS = await Promise.all(DATA.readings.map(async (r, id) => {
+    const node = Int32Array.from(await unpack(r.node)), surprise = Float32Array.from(await unpack(r.surprise), v => v/10);
+    const share = r.share ? Float64Array.from(await unpack(r.share), v => v/65535) : new Float64Array(N).fill(1);
+    const cand = r.candidates ? {k:r.candidates.k, node:await unpack(r.candidates.node), advantage:await unpack(r.candidates.advantage), posterior:await unpack(r.candidates.posterior)} : null;
+    const [en, et] = await Promise.all([unpack(r.ended.node), unpack(r.ended.time)]), ended = Array.from(en, (k, j) => [k, et[j]]);
+    return {id, config:r.config, preset:r.preset, births:r.births, node, share, surprise, ended, cand};
+  }));
+  const POS = new Float32Array(N*3); for (let i = 0; i < N; i++){ POS[3*i] = LAYOUT[3*i]; POS[3*i+1] = LAYOUT[3*i+2]; POS[3*i+2] = LAYOUT[3*i+1]; }
   const day0 = Math.floor(T[0]/24), DAY = new Int32Array(N); for (let i = 0; i < N; i++) DAY[i] = Math.floor(T[i]/24) - day0;
   const DAYS = DAY[N-1] + 1;
-  const BORN = ND.born, ENDED = ND.ended.map(e => e == null ? Infinity : e), TOP = ND.top;
-  // Items of each node, in stream order.
-  const count = new Int32Array(K + 1); for (let i = 0; i < N; i++) count[NODE[i] + 1]++;
-  for (let k = 0; k < K; k++) count[k + 1] += count[k];
-  const ITEMS = new Int32Array(N); { const fill = count.slice(0, K); for (let i = 0; i < N; i++) ITEMS[fill[NODE[i]]++] = i; }
-  const itemsOf = k => ITEMS.subarray(count[k], count[k + 1]);
   // The day's clock: the time of its last item (or the start of the day), so the day's items count whole.
   const dayStart = new Int32Array(DAYS + 1); { let i = 0; for (let d = 0; d <= DAYS; d++){ while (i < N && DAY[i] < d) i++; dayStart[d] = i; } }
   const NOW = new Float64Array(DAYS); for (let d = 0; d < DAYS; d++){ const e = dayStart[d + 1]; NOW[d] = Math.max((day0 + d)*24, e > dayStart[d] ? T[e - 1] : -Infinity); }
-  // Mass of every node at the end of every day of its life; total mass of the memory per day.
-  const MOFF = new Int32Array(K + 1), BDAY = new Int32Array(K), LDAY = new Int32Array(K);
-  for (let k = 0; k < K; k++){
-    BDAY[k] = Math.floor(BORN[k]/24) - day0; let l = DAYS - 1; while (l >= BDAY[k] && NOW[l] >= ENDED[k]) l--; LDAY[k] = l;
-    MOFF[k + 1] = MOFF[k] + Math.max(0, l - BDAY[k] + 1);
+
+  // ------------------------------------------------------------------ engine
+  // The summaries of each reading (engine.js, in a worker): per item the concentration and drift of its node, per node
+  // its dates, label and colour; a node's exemplars and nearest nodes on demand. One job at a time; the user's first.
+  const HANDLER = `
+let P = null, TT = null; const cache = new Map();
+self.onmessage = (e) => { const m = e.data;
+  if (m.type === 'init'){ P = dequantise(new Int8Array(m.q), m.dim); TT = m.times; self.postMessage({type:'ready'}); return; }
+  if (m.type === 'summarise'){ let s = cache.get(m.id); if (!s){ s = summarise(P, TT, m.node, m.share, new Map(m.ended), m.config, m.top); cache.set(m.id, s); }
+    self.postMessage({kappa:s.kappa, drift:s.drift, nodes:s.nodes}); return; }
+  if (m.type === 'details') self.postMessage(cache.get(m.id).details(m.k));
+};`;
+  const engine = (() => {
+    const source = document.getElementById('engine').textContent, queue = [], jobs = new Map(); let busy = null, send = null;
+    const pump = () => { if (busy || !send || !queue.length) return; busy = queue.shift(); send(busy.msg); };
+    const done = reply => { const job = busy; busy = null; jobs.delete(job.key); job.resolve(reply); pump(); };
+    const init = {type:'init', q:Q.buffer, dim:DATA.dim, times:T};
+    const viaWorker = () => new Promise((ok, fail) => {
+      let w; try { w = new Worker(URL.createObjectURL(new Blob([source + HANDLER], {type:'text/javascript'})), {type:'module'}); } catch (err){ fail(err); return; }
+      w.onerror = e => { e.preventDefault(); fail(e); };
+      w.onmessage = e => { if (e.data.type !== 'ready') return; w.onerror = null; w.onmessage = ev => done(ev.data); ok(m => w.postMessage(m)); };
+      w.postMessage(init);
+    });
+    const onPage = async () => { // where workers from blobs are blocked: the same work, on the page
+      const mod = await import(URL.createObjectURL(new Blob([source], {type:'text/javascript'})));
+      const P = mod.dequantise(Q, DATA.dim), cache = new Map();
+      return m => setTimeout(() => {
+        if (m.type === 'details'){ done(cache.get(m.id).details(m.k)); return; }
+        let s = cache.get(m.id); if (!s){ s = mod.summarise(P, T, m.node, m.share, new Map(m.ended), m.config, m.top); cache.set(m.id, s); }
+        done({kappa:s.kappa, drift:s.drift, nodes:s.nodes});
+      });
+    };
+    const started = viaWorker().catch(onPage).then(fn => { send = fn; pump(); });
+    return {
+      started,
+      ask(key, msg, urgent){
+        const known = jobs.get(key);
+        if (known){ if (urgent && queue.includes(known)){ queue.splice(queue.indexOf(known), 1); queue.unshift(known); } return known.promise; }
+        const job = {key, msg}; job.promise = new Promise(r => { job.resolve = r; }); jobs.set(key, job);
+        urgent ? queue.unshift(job) : queue.push(job); pump(); return job.promise;
+      },
+    };
+  })();
+  const SUMMARY = new Map(), DETAILS = new Map();
+  function summaryOf(r, urgent){
+    if (SUMMARY.has(r.id)) return Promise.resolve(SUMMARY.get(r.id));
+    return engine.ask('s' + r.id, {type:'summarise', id:r.id, node:r.node, share:r.share, ended:r.ended, config:r.config, top:TOPN}, urgent)
+      .then(s => { SUMMARY.set(r.id, s); renderRead(); return s; });
   }
-  const MASS = new Float32Array(MOFF[K]), TOTAL = new Float32Array(DAYS), TOPMASS = PAL.map(() => new Float32Array(DAYS)), ROWS = new Int16Array(DAYS);
-  for (let k = 0; k < K; k++){
-    const its = itemsOf(k); let m = 0, p = 0, prev = null;
-    for (let d = BDAY[k]; d <= LDAY[k]; d++){
-      const now = NOW[d]; if (prev != null) m *= Math.pow(2, -(now - prev)/HALF);
-      while (p < its.length && T[its[p]] <= now){ m += W[its[p]]*Math.pow(2, -(now - T[its[p]])/HALF); p++; }
-      prev = now; MASS[MOFF[k] + d - BDAY[k]] = m; TOTAL[d] += m; ROWS[d]++; if (TOP[k] >= 0) TOPMASS[TOP[k]][d] = m;
+
+  // ------------------------------------------------------------------ the reading shown
+  let R = null, CFG, HALF, NODE, W, SURP, KAP, DRIFT, ND, K, BORN, ENDED, TOP, CAND, KC;
+  let count, ITEMS, BDAY, LDAY, MOFF, MASS, TOTAL, TOPMASS, ROWS;
+  const itemsOf = k => ITEMS.subarray(count[k], count[k + 1]);
+  function useReading(r, s){
+    R = r; CFG = r.config; HALF = CFG.half_life; NODE = r.node; W = r.share; SURP = r.surprise; CAND = r.cand; KC = CAND ? CAND.k : 0;
+    KAP = s.kappa; DRIFT = s.drift; ND = s.nodes; K = ND.size.length; BORN = ND.born; TOP = ND.top; ENDED = ND.ended.map(e => e == null ? Infinity : e);
+    // Items of each node, in stream order.
+    count = new Int32Array(K + 1); for (let i = 0; i < N; i++) count[NODE[i] + 1]++;
+    for (let k = 0; k < K; k++) count[k + 1] += count[k];
+    ITEMS = new Int32Array(N); { const fill = count.slice(0, K); for (let i = 0; i < N; i++) ITEMS[fill[NODE[i]]++] = i; }
+    // Mass of every node at the end of every day of its life; total mass of the memory per day.
+    MOFF = new Int32Array(K + 1); BDAY = new Int32Array(K); LDAY = new Int32Array(K);
+    for (let k = 0; k < K; k++){
+      BDAY[k] = Math.floor(BORN[k]/24) - day0; let l = DAYS - 1; while (l >= BDAY[k] && NOW[l] >= ENDED[k]) l--; LDAY[k] = l;
+      MOFF[k + 1] = MOFF[k] + Math.max(0, l - BDAY[k] + 1);
+    }
+    MASS = new Float32Array(MOFF[K]); TOTAL = new Float32Array(DAYS); TOPMASS = PAL.map(() => new Float32Array(DAYS)); ROWS = new Int16Array(DAYS);
+    for (let k = 0; k < K; k++){
+      const its = itemsOf(k); let m = 0, p = 0, prev = null;
+      for (let d = BDAY[k]; d <= LDAY[k]; d++){
+        const now = NOW[d]; if (prev != null) m *= Math.pow(2, -(now - prev)/HALF);
+        while (p < its.length && T[its[p]] <= now){ m += W[its[p]]*Math.pow(2, -(now - T[its[p]])/HALF); p++; }
+        prev = now; MASS[MOFF[k] + d - BDAY[k]] = m; TOTAL[d] += m; ROWS[d]++; if (TOP[k] >= 0) TOPMASS[TOP[k]][d] = m;
+      }
     }
   }
   const massOn = (k, d) => d < BDAY[k] || d > LDAY[k] ? 0 : MASS[MOFF[k] + d - BDAY[k]];
   const lastItemBy = (k, t) => { const its = itemsOf(k); let lo = 0, hi = its.length - 1, r = -1; while (lo <= hi){ const mid = (lo + hi) >> 1; if (T[its[mid]] <= t){ r = mid; lo = mid + 1; } else hi = mid - 1; } return r < 0 ? -1 : its[r]; };
+  function detailsOf(k){
+    const key = R.id + ':' + k; if (DETAILS.has(key)) return DETAILS.get(key);
+    const id = R.id;
+    engine.ask('d' + key, {type:'details', id, k}, true).then(det => { DETAILS.set(key, det); if (R.id === id && sel && sel.kind === 'node' && sel.id === k) refreshInspector(); });
+    return null;
+  }
 
   // ------------------------------------------------------------------ helpers
   const $ = id => document.getElementById(id);
@@ -188,8 +284,8 @@ const DATA = /*DATA*/null;
     const out = [];
     acc.forEach(s => {
       if (s.N < EPS_MASS) return;
-      const len = Math.hypot(s.S[0], s.S[1], s.S[2]); const R = Math.min(len/(s.N + CFG.prior_mass*Math.pow(2, -(now - BORN[s.k])/HALF)), 1 - 1e-6);
-      s.mu = [s.S[0]/len, s.S[1]/len, s.S[2]/len]; s.kappa = Math.min(R*(3 - R*R)/(1 - R*R), KMAX3);
+      const len = Math.hypot(s.S[0], s.S[1], s.S[2]); const Rbar = Math.min(len/(s.N + CFG.prior_mass*Math.pow(2, -(now - BORN[s.k])/HALF)), 1 - 1e-6);
+      s.mu = [s.S[0]/len, s.S[1]/len, s.S[2]/len]; s.kappa = Math.min(Rbar*(3 - Rbar*Rbar)/(1 - Rbar*Rbar), KMAX3);
       s.logNorm = Math.log(s.kappa) - Math.log(4*Math.PI) - (s.kappa + Math.log1p(-Math.exp(-2*s.kappa)) - LN2);
       out.push(s);
     });
@@ -263,7 +359,7 @@ const DATA = /*DATA*/null;
   function drawTimeline(rebuild){
     const dpr = window.devicePixelRatio || 1, w = tbox.clientWidth, h = tbox.clientHeight; if (!w || !h) return;
     if (tl.width !== Math.round(w*dpr) || tl.height !== Math.round(h*dpr)){ tl.width = Math.round(w*dpr); tl.height = Math.round(h*dpr); rebuild = true; }
-    const ctx = tl.getContext('2d'), L = 8, R = w - 8, top = 20, bot = h - 18, x = d => L + (d + 0.5)/DAYS*(R - L);
+    const ctx = tl.getContext('2d', {willReadFrequently:true}), L = 8, R = w - 8, top = 20, bot = h - 18, x = d => L + (d + 0.5)/DAYS*(R - L);
     if (rebuild || !base){
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
       let max = 0; for (let d = 0; d < DAYS; d++) max = Math.max(max, TOTAL[d]); const y = m => bot - m/max*(bot - top); geo = {max, top, bot};
@@ -287,6 +383,12 @@ const DATA = /*DATA*/null;
         ctx.stroke();
         ctx.fillStyle = css('--fg'); ctx.font = '11px ' + css('--mono'); ctx.fillText('#' + selNode, Math.min(R - 40, x(BDAY[selNode]) + 3), top - 6);
       }
+      if (HITS){
+        let hmax = 0; for (let d = 0; d < DAYS; d++) hmax = Math.max(hmax, HITS[d]);
+        const path = () => { ctx.beginPath(); for (let c = 0; c <= cols; c++){ let v = 0; for (let d = at(c), e = Math.max(at(c), at(c + 1) - 1); d <= e; d++) v = Math.max(v, HITS[d]); const py = bot - v/hmax*(bot - top); c ? ctx.lineTo(L + c/cols*(R - L), py) : ctx.moveTo(L, py); } };
+        ctx.lineJoin = 'round'; ctx.strokeStyle = css('--surface'); ctx.lineWidth = 3.5; path(); ctx.stroke();
+        ctx.strokeStyle = css('--hit'); ctx.lineWidth = 1.8; path(); ctx.stroke();
+      }
       ctx.fillStyle = css('--muted'); ctx.font = '10.5px ' + css('--mono'); ctx.strokeStyle = css('--line'); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(L, bot + 0.5); ctx.lineTo(R, bot + 0.5); ctx.stroke();
       if (DATA.start != null){
@@ -294,7 +396,10 @@ const DATA = /*DATA*/null;
         for (let yr = y0; yr <= y1; yr++){ const d = Math.round(Date.UTC(yr, 0, 1)/86400000 - DATA.start/86400 - day0); if (d < 0 || d >= DAYS) continue;
           ctx.fillRect(x(d), bot, 1, 4); ctx.fillText(String(yr), x(d) + 3, h - 5); }
       } else { for (let d = 0; d < DAYS; d += Math.ceil(DAYS/10)){ ctx.fillRect(x(d), bot, 1, 4); ctx.fillText('day ' + d, x(d) + 3, h - 5); } }
-      if (w > 760) ctx.fillText('mass in memory: the largest nodes in colour, the rest in grey', L, 12);
+      if (w > 760){ ctx.textAlign = 'right';
+        if (HITS){ ctx.fillStyle = css('--hit'); ctx.fillText('items containing “' + (query.length > 24 ? query.slice(0, 23) + '…' : query) + '” still in memory (own scale)', R, 12); ctx.fillStyle = css('--muted'); }
+        else ctx.fillText('mass in memory: the largest nodes in colour, the rest in grey', R, 12);
+        ctx.textAlign = 'left'; }
       base = ctx.getImageData(0, 0, tl.width, tl.height);
     } else { ctx.putImageData(base, 0, 0); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -326,7 +431,7 @@ const DATA = /*DATA*/null;
     $('sum').textContent = rows.length + ' / ' + CFG.max_nodes + ' rows · ' + (dayStart[d + 1] - dayStart[d]) + ' items in · ' + born.length + ' born · ' + gone.length + ' gone';
     let html = '';
     for (const k of rows){
-      const m = massOn(k, d), li = lastItemBy(k, now), kap = li >= 0 ? IT.kappa[li] : null, n = today.get(k) || 0;
+      const m = massOn(k, d), li = lastItemBy(k, now), kap = li >= 0 ? Math.round(KAP[li]) : null, n = today.get(k) || 0;
       html += '<div class="row' + (k === selNode ? ' sel' : '') + '" data-node="' + k + '" tabindex="0">' + dot(k) + '<span class="lab">' + esc(labelOf(k)) + '</span>'
         + '<span class="bar2"><i style="width:' + (100*Math.sqrt(m/max)).toFixed(1) + '%;background:' + colorOf(k) + '"></i></span><span class="m">' + fmt(m, m < 10 ? 2 : 1) + '</span>'
         + '<span class="meta"><span>#' + k + '</span><span>κ ' + (kap == null ? '—' : kap) + '</span><span>' + (d - BDAY[k]) + ' d old</span>'
@@ -359,7 +464,7 @@ const DATA = /*DATA*/null;
   }
   function showHelp(){
     $('insp-h').textContent = 'Inspector';
-    let html = '<p class="muted">Click a point to see its item and why it went where it went. Click a cap, a row of the memory or a band of the timeline to inspect a node. Drag the timeline or use ← → to change the day.</p><h4>Largest nodes</h4><div class="legend">';
+    let html = '<p class="muted">Click a point to see its item and why it went where it went. Click a cap, a row of the memory or a band of the timeline to inspect a node. Drag the timeline or use ← → to change the day.' + (READINGS.length > 1 ? ' The bar above switches to the same stream read with other settings; a selected item or node is kept.' : '') + '</p><h4>Largest nodes</h4><div class="legend">';
     const tops = []; for (let k = 0; k < K; k++) if (TOP[k] >= 0) tops.push(k); tops.sort((a, b) => TOP[a] - TOP[b]);
     for (const k of tops) html += '<button type="button" data-node="' + k + '"><span class="num" style="background:' + PAL[TOP[k]] + '">' + (TOP[k] + 1) + '</span><span>' + esc(labelOf(k)) + '<br><span class="muted mono" style="font-size:.7rem">#' + k + ' · ' + ND.size[k] + ' items · ' + esc(fmtDate(BDAY[k])) + ' – ' + esc(fmtDate(dayOfT(T[itemsOf(k)[itemsOf(k).length - 1]]))) + '</span></span></button>';
     $('insp').innerHTML = html + '</div>';
@@ -373,16 +478,17 @@ const DATA = /*DATA*/null;
     html += '<dt>Last item</dt><dd>' + esc(fmtDate(dayOfT(T[lastI]))) + ' <a class="i" data-day="' + dayOfT(T[lastI]) + '">go</a></dd>';
     html += '<dt>Left</dt><dd>' + (isFinite(ENDED[k]) ? esc(fmtDate(dayOfT(ENDED[k]))) + ', ' + reasonText(k) : 'still in memory at the end') + '</dd>';
     html += '<dt>Items</dt><dd>' + ND.size[k] + ' in all · ' + upto.length + ' by this day</dd>';
-    if (day >= BDAY[k] && day <= LDAY[k]){ const li = lastItemBy(k, now); html += '<dt>Today</dt><dd>mass ' + fmt(massOn(k, day)) + ' · κ ' + (li >= 0 ? IT.kappa[li] : '—') + '</dd>'; }
+    if (day >= BDAY[k] && day <= LDAY[k]){ const li = lastItemBy(k, now); html += '<dt>Today</dt><dd>mass ' + fmt(massOn(k, day)) + ' · κ ' + (li >= 0 ? Math.round(KAP[li]) : '—') + '</dd>'; }
     html += '</dl>';
     const days = [], mass = []; for (let d = BDAY[k]; d <= LDAY[k]; d++){ days.push(d); mass.push(massOn(k, d)); }
     const ix = Array.from(its, i => DAY[i]), x1 = Math.max(LDAY[k], BDAY[k] + 1), color = colorOf(k);
     html += '<h4>Over its life</h4>';
     html += '<div class="spark"><span class="lab">mass</span><span class="val">peak ' + fmt(Math.max(...mass), 1) + '</span>' + spark(days, mass, BDAY[k], x1, color, day, {lo:0}) + '</div>';
-    html += '<div class="spark"><span class="lab">concentration κ in ' + CFG.dim + ' dimensions (cap ' + CFG.max_concentration + ')</span><span class="val">' + IT.kappa[lastI] + ' at the end</span>' + spark(ix, Array.from(its, i => IT.kappa[i]), BDAY[k], x1, color, day, {step:true, lo:0}) + '</div>';
-    html += '<div class="spark"><span class="lab">drift: cosine of its centre with its first one</span><span class="val">' + fmt(IT.drift[lastI]) + ' at the end</span>' + spark(ix, Array.from(its, i => IT.drift[i]), BDAY[k], x1, color, day, {step:true}) + '</div>';
-    const ex = ND.examples[k];
+    html += '<div class="spark"><span class="lab">concentration κ in ' + CFG.dim + ' dimensions (cap ' + CFG.max_concentration + ')</span><span class="val">' + Math.round(KAP[lastI]) + ' at the end</span>' + spark(ix, Array.from(its, i => KAP[i]), BDAY[k], x1, color, day, {step:true, lo:0}) + '</div>';
+    html += '<div class="spark"><span class="lab">drift: cosine of its centre with its first one</span><span class="val">' + fmt(DRIFT[lastI]) + ' at the end</span>' + spark(ix, Array.from(its, i => DRIFT[i]), BDAY[k], x1, color, day, {step:true}) + '</div>';
+    const det = detailsOf(k), ex = det ? det.examples : null;
     if (!upto.length) html += '<h4>Exemplars</h4><p class="muted">Not born yet on this day.</p>';
+    else if (!det) html += '<h4>Exemplars</h4><p class="muted">Finding them…</p>';
     else if (!ex.length) html += '<h4>Its items</h4><ul class="list">' + upto.map(i => '<li>' + itemLink(i) + '<div class="when">' + esc(fmtDate(DAY[i])) + '</div></li>').join('') + '</ul>';
     else {
       let row = ex[0]; for (const r of ex) if (r[0] <= now) row = r;
@@ -390,7 +496,7 @@ const DATA = /*DATA*/null;
         + row[2].map(i => '<li>' + itemLink(i) + '<div class="when">diverse · ' + esc(fmtDate(DAY[i])) + '</div></li>').join('') + '</ul>';
       html += '<h4>Latest items by this day</h4><ul class="list">' + upto.slice(-6).reverse().map(i => '<li>' + itemLink(i) + '<div class="when">' + esc(fmtDate(DAY[i])) + '</div></li>').join('') + '</ul>';
     }
-    if (ND.near[k].length) html += '<h4>Nearest nodes when it last received an item</h4><ul class="list">' + ND.near[k].map(([j, c]) => '<li>' + nodeLink(j, true) + ' <span class="mono muted">cos ' + fmt(c) + '</span></li>').join('') + '</ul>';
+    if (det && det.near.length) html += '<h4>Nearest nodes when it last received an item</h4><ul class="list">' + det.near.map(([j, c]) => '<li>' + nodeLink(j, true) + ' <span class="mono muted">cos ' + fmt(c) + '</span></li>').join('') + '</ul>';
     $('insp').innerHTML = html;
   }
   function showItem(i){
@@ -399,11 +505,11 @@ const DATA = /*DATA*/null;
     let html = '<div class="title"><span>' + esc(textOf(i)) + '</span></div><dl class="facts"><dt>Date</dt><dd>' + esc(fmtDate(d)) + (d !== day ? ' <a class="i" data-day="' + d + '">go</a>' : '') + '</dd>';
     html += '<dt>Node</dt><dd>' + nodeLink(k) + (first ? ' <span class="badge b-new">opened it</span>' : '') + '</dd>';
     html += '<dt>Share</dt><dd>' + fmt(W[i]) + (W[i] < 0.995 ? ' (soft write: the rest went to other options)' : '') + '</dd>';
-    html += '<dt>Surprise</dt><dd>' + fmt(IT.surprise[i], 1) + ' nats</dd><dt>Node κ after</dt><dd>' + IT.kappa[i] + '</dd></dl>';
+    html += '<dt>Surprise</dt><dd>' + fmt(SURP[i], 1) + ' nats</dd><dt>Node κ after</dt><dd>' + Math.round(KAP[i]) + '</dd></dl>';
     if (KC){
       html += '<h4>The read: best options</h4><table class="cand"><tr><th>option</th><th class="num">vs new story</th><th class="num">posterior</th></tr>';
       const opts = [];
-      for (let j = 0; j < KC; j++){ const c = IT.candidates[i*KC + j]; if (c === -2) continue; opts.push({c, a:IT.advantage[i*KC + j], p:IT.posterior[i*KC + j]}); }
+      for (let j = 0; j < KC; j++){ const c = CAND.node[i*KC + j]; if (c === -2) continue; opts.push({c, a:CAND.advantage[i*KC + j], p:CAND.posterior[i*KC + j]}); }
       for (const o of opts){
         const name = o.c === -1 ? '<span class="dot" style="background:' + css('--green') + '"></span> new story' : nodeLink(o.c, true);
         html += '<tr><td>' + name + '</td><td class="num">' + (o.c === -1 ? '0' : (o.a > 0 ? '+' : '') + fmt(o.a, 1)) + '</td><td class="num">' + (o.p >= 0.9995 ? '≈ 100 %' : o.p < 0.0005 ? '≈ 0 %' : fmt(100*o.p, 1) + ' %') + '</td></tr>';
@@ -415,17 +521,69 @@ const DATA = /*DATA*/null;
       else if (second) why = 'Node #' + best.c + ' led the next option (' + (second.c === -1 ? 'a new story' : '#' + second.c) + ') by ' + fmt(best.a - second.a, 1) + ' nats' + ((best.a - second.a) > 30 ? ', an astronomical factor.' : ', about ' + fmt(Math.exp(best.a - second.a), 0) + ' times more probable.') + (hasNew ? '' : ' A new story was further behind, by ' + fmt(best.a, 1) + ' nats.');
       else why = 'Node #' + best.c + ' was the only option ahead.';
       html += '<div class="why">' + why + ' The advantage over a new story adds the node\'s prior (its mass) and how well the item fits its density in ' + CFG.dim + ' dimensions.</div>';
-    } else html += '<p class="muted">This history was read without <span class="mono">candidates</span>, so the options of each read were not recorded.</p>';
+    } else html += '<p class="muted">This reading was made without <span class="mono">candidates</span>, so the options of each read were not recorded' + (READINGS.some(r => r.cand) ? '; the presets have them.' : '.') + '</p>';
     $('insp').innerHTML = html;
   }
   function showSearch(){
     $('insp-h').textContent = 'Search';
     const list = [...matches].sort((a, b) => a - b), shown = list.slice(0, 150);
-    let html = '<p class="muted">' + list.length + ' items contain “' + esc(query) + '”' + (list.length > 150 ? '; the first 150:' : '.') + ' They are highlighted on the sphere when they are in memory.</p><ul class="list">';
+    let html = '<p class="muted">' + list.length + ' items contain “' + esc(query) + '”' + (list.length > 150 ? '; the first 150:' : '.') + (HITS ? ' They are highlighted on the sphere when they are in memory. The line on the timeline is the weight they keep in memory, each fading with the half-life; the search opened on its peak, ' + esc(fmtDate(hitPeak)) + '.' : '') + '</p><ul class="list">';
     html += shown.map(i => '<li>' + itemLink(i) + '<div class="when">' + esc(fmtDate(DAY[i])) + ' · ' + nodeLink(NODE[i]) + '</div></li>').join('') + '</ul>';
     $('insp').innerHTML = html;
   }
   function refreshInspector(){ if (!sel) (matches ? showSearch() : showHelp()); else if (sel.kind === 'node') showNode(sel.id); else showItem(sel.id); }
+
+
+  // -------------------------------------------------------------- the reading bar
+  // Every hyperparameter that differs among the readings, with the values found. Choosing a value switches to the
+  // reading that has it and differs least from the current one (the first such reading on a tie).
+  const NAMES = {
+    half_life: ['half-life', v => v % 24 === 0 && v >= 168 ? v/24 + ' d' : v + ' h', 'How fast the memory forgets: an item weighs half after this time.'],
+    max_concentration: ['concentration cap', v => String(v), 'The tightest a node can get. A lower cap makes nodes wider, so fewer of them.'],
+    alpha: ['α', v => v >= 0.01 ? String(v) : '1e' + Math.round(Math.log10(v)), 'Prior weight of a new story against the nodes in memory.'],
+    expiry: ['expiry', v => v ? String(v) : 'off', 'A node whose mass falls below this leaves the memory.'],
+    hard_write: ['write', v => v ? 'hard' : 'soft', 'Soft: each item is shared among the nodes by the posterior. Hard: all of it goes to the best option.'],
+    prior_mass: ['prior mass', v => String(v), 'Pseudo-mass a node is born with.'],
+    max_nodes: ['rows', v => String(v), 'Rows of the memory table.'],
+  };
+  const AXES = Object.keys(READINGS[0].config).filter(key => new Set(READINGS.map(r => JSON.stringify(r.config[key]))).size > 1)
+    .map(key => ({key, values:[...new Set(READINGS.map(r => r.config[key]))].sort((a, b) => a - b)}));
+  function nearest(key, value){
+    let best = null, score = -1;
+    for (const r of READINGS){
+      if (r.config[key] !== value) continue;
+      const same = AXES.filter(a => r.config[a.key] === R.config[a.key]).length;
+      if (same > score){ best = r; score = same; }
+    }
+    return best;
+  }
+  let target = null;
+  function renderRead(){
+    if (!R) return;
+    const presets = READINGS.filter(r => r.preset);
+    let html = presets.length ? '<span class="grp">' + presets.map(r => '<button type="button" class="preset" data-reading="' + r.id + '" aria-pressed="' + (r === R) + '" title="The library\'s ' + esc(r.preset) + ' configuration">' + esc(r.preset) + '</button>').join('') + '</span>' : '';
+    for (const a of AXES){
+      const [name, show, help] = NAMES[a.key] || [a.key, String, ''];
+      html += '<span class="grp"><span title="' + esc(help) + '">' + esc(name) + '</span><span class="seg" role="group" aria-label="' + esc(name) + '">'
+        + a.values.map(v => { const r = nearest(a.key, v); return '<button type="button" data-reading="' + r.id + '" aria-pressed="' + (R.config[a.key] === v) + '" title="' + esc(name + ' ' + show(v)) + (SUMMARY.has(r.id) ? '' : ' (being prepared)') + '">' + esc(show(v)) + '</button>'; }).join('') + '</span></span>';
+    }
+    const alive = ND.ended.filter(e => e == null).length, largest = Math.max(...ND.size), ready = READINGS.filter(r => SUMMARY.has(r.id)).length;
+    html += '<span class="stat">' + (target && target !== R ? 'reading… · ' : '') + '<b>' + K.toLocaleString('en-GB') + '</b> nodes born · <b>' + alive + '</b> in memory at the end · largest <b>' + largest.toLocaleString('en-GB') + '</b> items'
+      + (READINGS.length > 1 && ready < READINGS.length ? ' · ' + ready + '/' + READINGS.length + ' readings ready' : '') + '</span>';
+    $('read').innerHTML = html;
+  }
+  $('read').addEventListener('click', e => { const b = e.target.closest('[data-reading]'); if (b) switchTo(READINGS[+b.dataset.reading]); });
+  async function switchTo(r){
+    if (r === R && !target) return;
+    // what to keep selected: an item stays; a node is followed through its latest item by this day
+    const keep = sel && sel.kind === 'node' ? {kind:'item-of', id:Math.max(lastItemBy(sel.id, NOW[day]), itemsOf(sel.id)[0])} : sel;
+    target = r; renderRead();
+    const s = await summaryOf(r, true);
+    if (target !== r) return; // a later choice won
+    target = null; useReading(r, s); hitSeries();
+    sel = keep && keep.kind === 'item-of' ? {kind:'node', id:NODE[keep.id], scroll:true} : keep;
+    renderRead(); refresh(); drawTimeline(true);
+  }
 
   // ------------------------------------------------------------------ control
   function refresh(){ $('date').textContent = fmtDate(day); refreshSphere(); refreshMemory(); refreshInspector(); drawTimeline(false); }
@@ -452,11 +610,25 @@ const DATA = /*DATA*/null;
   playBtn.onclick = () => { if (playing){ stop(); return; } if (day >= DAYS - 1) day = 0; playBtn.textContent = '❚❚ Pause';
     playing = setInterval(() => { const d = day + (+$('speed').value); if (d > DAYS - 1){ setDay(DAYS - 1); stop(); return; } setDay(d); }, 280); };
   $('rotate').addEventListener('change', e => { controls.autoRotate = e.target.checked; controls.autoRotateSpeed = 0.8; });
+  // The weight the matching items keep in memory on each day, each fading with the half-life: drawn on the timeline,
+  // and the search opens on its peak.
+  let HITS = null, hitPeak = 0;
+  function hitSeries(){
+    HITS = null; if (!matches || !matches.size) return;
+    HITS = new Float32Array(DAYS); hitPeak = 0;
+    const list = [...matches].sort((a, b) => a - b); let m = 0, p = 0, prev = null;
+    for (let d = 0; d < DAYS; d++){
+      const now = NOW[d]; if (prev != null) m *= Math.pow(2, -(now - prev)/HALF);
+      while (p < list.length && T[list[p]] <= now){ m += Math.pow(2, -(now - T[list[p]])/HALF); p++; }
+      prev = now; HITS[d] = m; if (m > HITS[hitPeak]) hitPeak = d;
+    }
+  }
   let lower = null, timer = null;
   $('search').addEventListener('input', e => { clearTimeout(timer); timer = setTimeout(() => {
     query = e.target.value.trim();
     if (query.length < 3 || !TEXT){ matches = null; } else { if (!lower) lower = TEXT.map(s => s.toLowerCase()); const q = query.toLowerCase(); matches = new Set(); for (let i = 0; i < N; i++) if (lower[i].includes(q)) matches.add(i); }
-    sel = null; refresh();
+    sel = null; hitSeries(); if (HITS){ stop(); day = hitPeak; }
+    refresh(); drawTimeline(true);
     if (matches && lastState){ let x = 0, y = 0, z = 0; for (let i = lastState.first; i < lastState.last; i++) if (matches.has(i)){ x += POS[3*i]; y += POS[3*i+1]; z += POS[3*i+2]; } focus(x, y, z); } }, 220); });
   function retheme(){ refresh(); drawTimeline(true); }
   const mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', retheme);
@@ -465,8 +637,13 @@ const DATA = /*DATA*/null;
   (function loop(){ requestAnimationFrame(loop);
     if (focusTo){ const dist = camera.position.length(), cur = camera.position.clone().normalize(); cur.lerp(focusTo, 0.12).normalize(); camera.position.copy(cur.multiplyScalar(dist)); if (cur.angleTo(focusTo) < 0.01) focusTo = null; }
     controls.update(); sun.position.copy(camera.position).add(new THREE.Vector3(1.5, 2, 0)); renderer.render(scene, camera); placeLabels(); })();
-  resize(); refresh();
-})();
+  if (DATA.home) $('brand').insertAdjacentHTML('afterbegin', '<a href="' + esc(DATA.home) + '">← Documentation</a>');
+  await engine.started;
+  useReading(READINGS[0], await summaryOf(READINGS[0], true));
+  cover.hidden = true;
+  renderRead(); resize(); refresh();
+  for (const r of READINGS.slice(1)) summaryOf(r, false); // the others in the background, so switching is instant
+})().catch(err => { const c = document.getElementById('cover'); c.hidden = false; c.textContent = 'The explorer could not start: ' + (err && err.message || err); console.error(err); });
 </script>
 </body>
 </html>

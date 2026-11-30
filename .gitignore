@@ -6,3 +6,7 @@ docs/node_modules/
 docs/dist/
 docs/.astro/
 .cache/
+logs/
+
+# Built by scripts/build_explorer.py; published on the doc branch only
+docs/public/explorer/index.html

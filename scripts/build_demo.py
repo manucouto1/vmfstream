@@ -20,7 +20,7 @@ from engrama.cli import EncodedStreams, read_stories
 from engrama.model.encoder import SegmentEncoder
 
 from vmfstream import History, Memory
-from vmfstream.viz import explorer_html, sphere_layout, timeline
+from vmfstream.viz import sphere_layout, timeline
 
 QUERIES = [("2016-11-08", "United States presidential election"), ("2020-03-11", "Coronavirus COVID-19 pandemic"),
            ("2022-02-24", "Russian invasion of Ukraine"), ("2023-10-07", "Hamas attack on Israel and war in Gaza")]
@@ -78,14 +78,8 @@ def main(out: Path) -> None:
     fig.savefig(out / "trajectory-portal.svg", bbox_inches="tight")
     plt.close(fig)
 
-    if (cache / "portal-layout.npy").exists():
-        layout = np.load(cache / "portal-layout.npy")
-    else:
-        layout = sphere_layout(history)
-        np.save(cache / "portal-layout.npy", layout)
-    day = int((datetime(2022, 3, 3, tzinfo=timezone.utc) - start).days)
-    explorer_html(history, out / "explorer-portal.html", layout=layout, titles=titles, start=start, initial_day=day,
-                  title="Wikipedia Current Events Portal, 2016–2024")
+    if not (cache / "portal-layout.npy").exists():  # the explorer's sphere (scripts/build_explorer.py)
+        np.save(cache / "portal-layout.npy", sphere_layout(history))
     print("written to", out)
 
 

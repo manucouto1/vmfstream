@@ -1,35 +1,35 @@
 ---
 title: Memory explorer
-description: Follow nine years of a news stream day by day, see what the memory holds, and inspect any node or item.
-template: splash
-tableOfContents: false
+description: Follow nine years of a news stream day by day, see what the memory holds, inspect any node or item, and switch between readings with other settings.
 ---
 
-<div class="vs-explorer">
-  <iframe src="../../demo/explorer-portal.html" title="Memory explorer: the Wikipedia Current Events Portal, 2016 to 2024" loading="lazy"></iframe>
-</div>
+The [explorer](../../explorer/) fills the window with one stream: the Wikipedia Current Events Portal from 2016 to 2024, 49,090 items, read with the library's two presets and with one setting changed at a time from each, 28 readings in all. It opens on 3 March 2022, a week into the invasion of Ukraine, with `Memory()`. Press **Play**, drag the timeline, click anything, and change the settings in the bar at the top.
+
+<a class="vs-explorer-shot" href="../../explorer/"><img src="../../explorer/preview.png" alt="The explorer on 3 March 2022: the reading bar, the memory's table, the sphere, the inspector and the timeline" /></a>
 
 <style>{`
-  :root:has(.vs-explorer) { --sl-content-width: 100%; }
-  .vs-explorer iframe {
-    display: block; width: 100%; border: 1px solid var(--sl-color-hairline); border-radius: 0.75rem;
-    height: max(560px, calc(100dvh - var(--sl-nav-height) - 7rem));
-  }
-  .vs-explorer-text { max-width: 45rem; }
+  .vs-explorer-shot img { display: block; width: 100%; border: 1px solid var(--sl-color-hairline); border-radius: 0.75rem; }
 `}</style>
 
-<script>{`
-  const frame = document.querySelector('.vs-explorer iframe');
-  const send = () => frame?.contentWindow?.postMessage({ theme: document.documentElement.dataset.theme }, '*');
-  frame?.addEventListener('load', send);
-  new MutationObserver(send).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-`}</script>
+## The reading bar
 
-<div class="vs-explorer-text">
+Every reading was made by the Python library before the page was built; the browser reads nothing. The bar offers the two presets and each setting that differs among the readings, with the values that were read. Choosing a value switches to the reading that has it and shares most of the other settings with the current one, so from `Memory()` the half-life buttons change only the half-life, and from `Memory.main()` they keep its cap, expiry and hard write. The day, and any item or node you selected, stay put; a node is followed through its latest item to the node that holds that item in the new reading.
 
-The Wikipedia Current Events Portal from 2016 to 2024, read with `Memory()`. It opens on 3 March 2022, a week into the invasion of Ukraine. Press **Play**, drag the timeline, click anything. The panel also opens [on its own, full screen](../../demo/explorer-portal.html).
+The page computes what it shows of each reading (concentration, drift, colours, labels) in the background as soon as it opens, so switching is immediate once the bar no longer says how many readings are left.
 
+## What to try
 
+The numbers below are those of the readings in the page, counted with the Python library; each changes one setting of `Memory()`, which opens 7,075 nodes over the nine years, the largest with 3,451 items. With `Memory()` the 256 rows of the table are full at the end of every reading, so the count of nodes is the count of stories the memory opened.
+
+**The half-life.** It decides how long a quiet story waits for its next item. With 12 hours the memory opens 13,201 nodes and none grows beyond 542 items. With a week it opens 977, and one of them takes 12,109 items, a quarter of the stream. Play the timeline at both ends to see the bands break up or merge.
+
+**The concentration cap.** Lowering it to 150 makes every node broader: 693 nodes cover the nine years. Raising it from 500 to 1000 leaves the count as it is (7,074 against 7,075), but fewer nodes reach 20 items, 81 against 217.
+
+**`alpha`.** Four orders of magnitude, from 0.0001 to 1, take the memory from 4,183 nodes to 8,761, about a factor of two. In 256 dimensions the angle to the centres decides where an item goes, and the prior only breaks near-ties ([The read](../../concepts/reading/)).
+
+**Expiry.** With 0.1, a node leaves once its mass falls below 0.1, and only 39 nodes are in memory at the end. A story that returns after its node left opens a new one, so more nodes are born (8,063); with 0.5, 9,345, and 5,760 of them receive a single item.
+
+**Hard write.** It changes little on its own: 7,115 nodes against 7,075, the largest with 3,924 items against 3,451. `Memory.main()` combines it with a cap of 350 and an expiry of 0.1, and opens 8,376 nodes, 37 of them in memory at the end.
 
 ## The four panels
 
@@ -39,14 +39,14 @@ The Wikipedia Current Events Portal from 2016 to 2024, read with `Memory()`. It 
 
 **The memory on this day** lists the rows of the memory's table, heaviest first, with each node's mass, its concentration κ, its age and the items it received that day. Nodes born that day are marked in green; nodes that left are listed at the end. Below, a log of the day: the busiest nodes, the births and the departures. With `Memory()` expiry is off, so a node leaves only when the table is full and a new node takes the row of the lightest one.
 
-**The inspector** opens on whatever you click. For a node: when it was born and when it left, its mass, concentration and drift over its life (the cosine between its centre and its first one), its exemplars up to the chosen day, its latest items, and the nodes closest to it. For an item: its text, its node, its surprise and the best options of its read, with each option's advantage over a new story in nats, which explains why the item went where it went. The search box finds items by their text.
+**The inspector** opens on whatever you click. For a node: when it was born and when it left, its mass, concentration and drift over its life (the cosine between its centre and its first one), its exemplars up to the chosen day, its latest items, and the nodes closest to it. For an item: its text, its node, its surprise and the best options of its read, with each option's advantage over a new story in nats, which explains why the item went where it went. The search box finds items by their text, draws on the timeline the weight the matching items keep in memory (each fading with the half-life, like the points) and moves to the day it peaks: for *Brexit*, 4 September 2019.
 
 ## What is real and what is not
 
 - Every point is an item, coloured by the node the memory gave it on arrival. Which nodes are in memory on each day, their masses, the births and the departures are what the memory did.
 - Concentration, drift and nearest nodes are recomputed from the history with `History.statistics`, in the memory's 256 dimensions. With the soft write of `Memory()` the history keeps only each item's share in its own node, so these values miss the tiny slivers of other items; with hard write they are exact.
-- The options of each read come from the read itself (`Memory.read(..., candidates=3)`).
-- The positions on the sphere come from a spherical UMAP (output metric haversine), which takes the 256-dimensional points to the surface of an ordinary sphere. It keeps which items are neighbours, not distances or angles: two caps far apart in the drawing are not necessarily dissimilar.
+- The options of each read come from the read itself (`Memory.read(..., candidates=3)`). Only the two presets were read with them, to keep the page lighter; for the other readings the inspector says so.
+- The positions on the sphere are the same for every reading, so that a point stays where it is when you switch. They come from a spherical UMAP (output metric haversine), which takes the 256-dimensional points to the surface of an ordinary sphere. It keeps which items are neighbours, not distances or angles: two caps far apart in the drawing are not necessarily dissimilar.
 - So each cap's concentration is refitted to the 3-D positions. It is not the κ the memory decides with in 256 dimensions; that one is in the table and the inspector.
 - Caps are drawn for nodes with mass of at least 0.1, and points for items whose weight is at least 0.01, so that the drawing can be read.
 
@@ -60,8 +60,11 @@ memory = Memory().fit_projection(reference)
 history = memory.read(embeddings, hours, candidates=3)   # keep the options of every read
 layout = sphere_layout(history)                          # spherical UMAP, from d dimensions to S²
 explorer_html(history, "explorer.html", layout=layout, titles=texts, start=start_date)
+
+# other settings on the same stream, offered in the bar
+variants = [Memory(half_life=h).fit_projection(reference).read(embeddings, hours) for h in (24.0, 96.0)]
+explorer_html(history, "explorer.html", layout=layout, titles=texts, start=start_date, variants=variants)
 ```
 
-The page is a single HTML file with the data inside; it needs internet access only to load three.js.
+The page is a single HTML file with the data inside; it needs internet access only to load three.js. The points take about one byte per coordinate and item, and each reading a few hundred kilobytes per 50,000 items. `scripts/build_explorer.py` builds the documentation's explorer this way.
 
-</div>

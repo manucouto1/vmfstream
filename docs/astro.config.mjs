@@ -21,12 +21,14 @@ export default defineConfig({
           items: [
             'concepts/overview', 'concepts/primer', 'concepts/projection', 'concepts/state', 'concepts/reading',
             'concepts/writing', 'concepts/time', 'concepts/operations', 'concepts/hyperparameters',
-            'concepts/playground',
           ],
         },
         {
           label: 'Guides',
-          items: ['guides/reading-a-stream', 'guides/retrieval', 'guides/timelines', 'guides/explorer', 'guides/evaluation'],
+          items: [
+            'guides/reading-a-stream', 'guides/retrieval', 'guides/timelines', 'guides/explorer',
+            { label: 'Open the explorer ↗', link: '/explorer/' }, 'guides/evaluation',
+          ],
         },
         { label: 'Background', items: ['background/paper', 'background/roadmap'] },
         { label: 'API reference', items: [pydocsSidebarGroup] },
