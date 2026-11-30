@@ -1,23 +1,97 @@
 # vmfstream
 
-Online story discovery with a memory of von Mises-Fisher nodes. The memory reads a stream of
-texts one at a time and assigns each to a node on arrival, by adding and forgetting statistics:
-nothing is trained while it reads. It comes with tools to retrieve themes, follow nodes over
-time and see the memory's space in 3-D.
+Online story discovery that trains nothing while it reads. A memory of von Mises–Fisher nodes reads a stream of
+texts one at a time and assigns each to a story on arrival, by adding and forgetting statistics. Its whole state is
+a table of about a megabyte that you can inspect, save and resume at any point.
+
+![The memory explorer on 3 March 2022: nine years of the Wikipedia Current Events Portal, read by vmfstream](docs/public/explorer/preview.png)
+
+*The memory explorer: nine years of the Wikipedia Current Events Portal, day by day. The sphere holds the items the
+memory still remembers, coloured by story; the timeline, the mass of each story; the table, the memory's rows on
+the chosen day; the inspector, any story or item.*
+
+## What it does
+
+- **One item at a time.** Each text is compared with every story in memory and with a slot for a new one, and
+  assigned on arrival: about half a millisecond per item on one CPU thread, whatever the length of the stream.
+- **Nothing trained while reading.** A story is three additive statistics. Adding an item is a sum, forgetting is a
+  product; the only fitted part is a principal-component projection, computed once on another sample.
+- **Tools around the memory.** Retrieve the stories of a theme at a given time, follow a story's centre as it
+  drifts, pick exemplars, score against labels, and explore a whole stream in the browser.
+
+## Install
+
+vmfstream is not on PyPI yet. From a clone of this repository:
+
+```bash
+pip install -e ".[all]"   # the memory, plus the sentence encoder (encode) and the viewers (viz)
+```
+
+The memory itself needs only NumPy; `encode` adds sentence-transformers and `viz` adds matplotlib and umap-learn.
+
+## Quickstart
 
 ```python
 from vmfstream import Memory
+from vmfstream.encode import SentenceEncoder
 
-memory = Memory.main()                     # expiry 0.1, hard write, cap 350
-memory.fit_projection(reference_embeddings)
-history = memory.read(embeddings, hours)   # one node per item
-history.query(memory.project(query_embedding), time=hours_of_interest)
+encoder = SentenceEncoder()                     # sentence embeddings, 1,024 numbers per text
+embeddings = encoder.encode(texts)              # the stream, in arrival order
+reference = encoder.encode(other_texts)         # another sample, to fit the projection on
+
+memory = Memory().fit_projection(reference)     # the analytic configuration
+history = memory.read(embeddings, hours)        # one story per item; times in hours
+
+for s in history.summary()[:5]:                 # the largest stories, each with its most central item
+    print(s.node, s.size, texts[history.exemplars(s.node, central=1, diverse=0)[0]])
+
+query = memory.project(encoder.encode(["Russian invasion of Ukraine"])[0])
+history.query(query, time=hours_at_date, k=3)   # the stories closest to a theme around a time
 ```
 
-Documentation: sources in `docs/` (Starlight); the built site lives in the branch `doc`,
-regenerated with `scripts/publish_docs.sh --push`. Status: pre-release, private.
+On the Portal stream (49,090 items, 2016–2024) `Memory()` opens 7,075 stories; `Memory.main()` adds expiry and a
+hard write. The memory can also be fed item by item with `memory.step(embedding, time)`, saved and loaded.
+
+## Explore your own stream
+
+```python
+from vmfstream.viz import explorer_html, sphere_layout
+
+history = memory.read(embeddings, hours, candidates=3)  # keep the options of every read, for the inspector
+explorer_html(history, "explorer.html", layout=sphere_layout(history), titles=texts, start=first_date)
+```
+
+The result is a single HTML file with the data inside: the page shown above. Other readings of the same stream
+(`variants=[...]`) appear in a bar that switches between them.
+
+## Documentation
+
+The sources are in `docs/` (Starlight): concepts, guides with real outputs, and the API reference. The built site is
+in the branch `doc` (`scripts/publish_docs.sh`); open it through a web server (`python3 -m http.server`).
+
+## Author
+
+Manuel Couto Pintos, CiTIUS (Centro Singular de Investigación en Tecnoloxías Intelixentes), Universidade de Santiago
+de Compostela.
+
+## Citation
+
+If you use vmfstream, please cite the paper:
+
+```bibtex
+@article{coutopintos2026engrama,
+  title   = {Engrama: An Online Memory for Story Discovery That Adapts to the News Stream at Three Time Scales},
+  author  = {Couto Pintos, Manuel},
+  journal = {arXiv preprint arXiv:XXXX.XXXXX},
+  year    = {2026}
+}
+```
+
+<!-- TODO: arXiv identifier, year and final title once the paper is posted. -->
+
+To cite the software itself, see `CITATION.cff`.
 
 ## License
 
-Apache License 2.0 (`LICENSE`). Commercial use is allowed; redistributions must keep the copyright
-notice and the `NOTICE` file. To cite vmfstream, see `CITATION.cff`.
+Apache License 2.0 (`LICENSE`). Commercial use is allowed; redistributions must keep the copyright notice and the
+`NOTICE` file.
