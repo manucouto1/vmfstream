@@ -3,7 +3,7 @@ title: The paper
 description: Where the model comes from and what was measured.
 ---
 
-vmfstream implements the memory introduced in the paper *vmfstream: An Online Memory for Story Discovery That Adapts to the News Stream at Three Time Scales*, currently under review. The citation will be added when it is on arXiv.
+vmfstream implements the memory introduced in the paper *vmfstream: An Online Memory for Story Discovery That Adapts to the News Stream at Two Time Scales*, currently under review. The citation will be added when it is on arXiv.
 
 ## What was measured
 

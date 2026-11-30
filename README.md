@@ -84,7 +84,7 @@ If you use vmfstream, please cite the paper:
 
 ```bibtex
 @article{coutopintos2026vmfstream,
-  title   = {vmfstream: An Online Memory for Story Discovery That Adapts to the News Stream at Three Time Scales},
+  title   = {vmfstream: An Online Memory for Story Discovery That Adapts to the News Stream at Two Time Scales},
   author  = {Couto Pintos, Manuel},
   journal = {arXiv preprint arXiv:XXXX.XXXXX},
   year    = {2026}
