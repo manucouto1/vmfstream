@@ -14,7 +14,8 @@ history = memory.read(embeddings, hours)   # one node per item
 history.query(memory.project(query_embedding), time=hours_of_interest)
 ```
 
-Documentation: `docs/` (Starlight). Status: pre-release, private.
+Documentation: sources in `docs/` (Starlight); the built site lives in the branch `doc`,
+regenerated with `scripts/publish_docs.sh --push`. Status: pre-release, private.
 
 ## License
 
