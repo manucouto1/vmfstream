@@ -54,15 +54,19 @@ hard write. The memory can also be fed item by item with `memory.step(embedding,
 
 ## Explore your own stream
 
-```python
-from vmfstream.viz import explorer_html, sphere_layout
+Read the stream as usual, then open the explorer on it, served from your machine:
 
-history = memory.read(embeddings, hours, candidates=3)  # keep the options of every read, for the inspector
-explorer_html(history, "explorer.html", layout=sphere_layout(history), titles=texts, start=first_date)
+```python
+from vmfstream.viz import serve
+
+points = memory.project(embeddings)
+history = memory.read(points, hours, projected=True, candidates=3)  # keep the options of every read
+serve(history, points=points, titles=texts, start=first_date)      # opens the page; Ctrl-C to stop
 ```
 
-The result is a single HTML file with the data inside: the page shown above. Other readings of the same stream
-(`variants=[...]`) appear in a bar that switches between them.
+The bar at the top offers the two presets and the main settings (half-life, concentration cap, `alpha`, expiry,
+write). Choosing one that has not been read yet makes the library read the stream with it, and the page switches to
+the new reading when it is done. `explorer_html` writes the same page as a single HTML file, to share.
 
 ## Documentation
 
@@ -79,8 +83,8 @@ de Compostela.
 If you use vmfstream, please cite the paper:
 
 ```bibtex
-@article{coutopintos2026engrama,
-  title   = {Engrama: An Online Memory for Story Discovery That Adapts to the News Stream at Three Time Scales},
+@article{coutopintos2026vmfstream,
+  title   = {vmfstream: An Online Memory for Story Discovery That Adapts to the News Stream at Three Time Scales},
   author  = {Couto Pintos, Manuel},
   journal = {arXiv preprint arXiv:XXXX.XXXXX},
   year    = {2026}

@@ -3,7 +3,7 @@ title: The paper
 description: Where the model comes from and what was measured.
 ---
 
-vmfstream implements the memory introduced in a paper currently under review, where the model is called *Engrama*. The citation will be added when it is published.
+vmfstream implements the memory introduced in the paper *vmfstream: An Online Memory for Story Discovery That Adapts to the News Stream at Three Time Scales*, currently under review. The citation will be added when it is on arXiv.
 
 ## What was measured
 
