@@ -32,7 +32,7 @@ def dequantise(q: np.ndarray) -> np.ndarray:
 
 def load() -> tuple[np.ndarray, np.ndarray]:
     """The playground's points and hours."""
-    meta = json.loads((ROOT / "docs/public/demo/playground.json").read_text())
+    meta = json.loads((ROOT / "docs/public/demo/playground.json").read_text(encoding="utf-8"))
     q = np.frombuffer((ROOT / "docs/public/demo/playground.bin").read_bytes(), dtype=np.int8).reshape(-1, meta["dim"])
     return dequantise(q), np.asarray(meta["hours"], dtype=np.float64)
 
@@ -52,7 +52,7 @@ def measure(z: np.ndarray, t: np.ndarray) -> dict:
 def main() -> None:
     measured = measure(*load())
     (ROOT / ".cache").mkdir(exist_ok=True)
-    (ROOT / ".cache/playground-reference.json").write_text(json.dumps(measured))
+    (ROOT / ".cache/playground-reference.json").write_text(json.dumps(measured), encoding="utf-8")
     for name, entry in measured.items():
         print(f"{name:14s} born {entry['born']:4d} alive {entry['alive']:3d} largest {entry['largest']}")
 

@@ -17,7 +17,7 @@ INIT = Path(__file__).resolve().parents[1] / "src/vmfstream/__init__.py"
 
 
 def main(tag: str) -> None:
-    found = re.search(r'^__version__ = "([^"]+)"$', INIT.read_text(), re.MULTILINE)
+    found = re.search(r'^__version__ = "([^"]+)"$', INIT.read_text(encoding="utf-8"), re.MULTILINE)
     if not found:
         sys.exit(f"no __version__ in {INIT}")
     text = found.group(1)
@@ -37,7 +37,7 @@ def main(tag: str) -> None:
     final = not version.is_prerelease
     print(f"version {text}: {'final, to TestPyPI and PyPI' if final else 'pre-release, to TestPyPI only'}")
     if "GITHUB_OUTPUT" in os.environ:
-        with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
             out.write(f"version={text}\nfinal={str(final).lower()}\n")
 
 

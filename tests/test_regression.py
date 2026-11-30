@@ -17,13 +17,13 @@ from vmfstream.metrics import bcubed
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "docs/public/demo"
-RECORD = json.loads((Path(__file__).parent / "data/playground-nodes.json").read_text())
+RECORD = json.loads((Path(__file__).parent / "data/playground-nodes.json").read_text(encoding="utf-8"))
 
 pytestmark = pytest.mark.skipif(not (DEMO / "playground.bin").exists(), reason="needs the repository's docs data")
 
 
 def points() -> tuple[np.ndarray, np.ndarray]:
-    meta = json.loads((DEMO / "playground.json").read_text())
+    meta = json.loads((DEMO / "playground.json").read_text(encoding="utf-8"))
     q = np.frombuffer((DEMO / "playground.bin").read_bytes(), dtype=np.int8).reshape(-1, meta["dim"])
     z = q.astype(np.float64) / 127
     return z / np.linalg.norm(z, axis=1, keepdims=True), np.asarray(meta["hours"], dtype=np.float64)
