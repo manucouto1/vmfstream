@@ -16,9 +16,9 @@ import torch
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
 from engrama.cli import EncodedStreams, read_stories
 from engrama.model.encoder import SegmentEncoder
+
 from vmfstream import History, Memory
 from vmfstream.viz import explorer_html, sphere_layout, timeline
 
@@ -52,11 +52,11 @@ def main(out: Path) -> None:
     for (date, query), e in zip(QUERIES, query_embeddings):
         hours = (datetime.fromisoformat(date).replace(tzinfo=timezone.utc) - start).total_seconds() / 3600
         matches = history.query(memory.project(e), time=hours, k=3)
-        node, cosine = matches[0]
+        node, _cosine = matches[0]
         born = start + timedelta(hours=float(history.times[history.items(node)[0]]))
         found.append({"date": date, "query": query, "matches": [{"node": n, "cosine": round(c, 3)} for n, c in matches],
                       "exemplars": [titles[i] for i in history.exemplars(node, central=3, diverse=0, until=hours + 720)],
-                      "born": born.date().isoformat(), "size": int(len(history.items(node)))})
+                      "born": born.date().isoformat(), "size": len(history.items(node))})
         print(found[-1]["query"], matches)
     (out / "queries.json").write_text(json.dumps(found, ensure_ascii=False, indent=1))
 
@@ -68,7 +68,7 @@ def main(out: Path) -> None:
     fig, ax = plt.subplots(figsize=(8, 3))
     for entry, colour in zip(found[1:], ["#2F6F9F", "#D08C2E", "#3B7D4F"]):
         node = entry["matches"][0]["node"]
-        grid, centre, mass = history.trajectory(node, every=24)
+        grid, centre, _mass = history.trajectory(node, every=24)
         ax.plot((grid - grid[0]) / 24, centre @ centre[0], color=colour, label=f"{entry['query']} (node {node})")
     ax.set_xlabel("days since the node was born")
     ax.set_ylabel("cosine with its first centre")

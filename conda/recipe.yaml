@@ -1,0 +1,70 @@
+# conda-forge recipe (v1 format) for conda-forge/staged-recipes: copy to recipes/vmfstream/recipe.yaml there, with
+# version and sha256 of the sdist already on PyPI (see conda/README.md). Once the feedstock exists, its bot updates
+# version and sha256 by itself for every new PyPI release.
+schema_version: 1
+
+context:
+  version: "0.1.0"
+
+package:
+  name: vmfstream
+  version: ${{ version }}
+
+source:
+  url: https://files.pythonhosted.org/packages/source/v/vmfstream/vmfstream-${{ version }}.tar.gz
+  sha256: 0000000000000000000000000000000000000000000000000000000000000000  # fill in from PyPI
+
+build:
+  noarch: python
+  number: 0
+  script: ${{ PYTHON }} -m pip install . -vv
+
+requirements:
+  host:
+    - python ${{ python_min }}.*
+    - hatchling >=1.27
+    - pip
+  run:
+    - python >=${{ python_min }}
+    - numpy >=1.24
+  run_constraints:
+    - sentence-transformers >=3
+    - matplotlib-base >=3.7
+    - umap-learn >=0.5.6
+
+tests:
+  - python:
+      imports:
+        - vmfstream
+        - vmfstream.viz
+      python_version:
+        - ${{ python_min }}.*
+        - "*"
+      pip_check: true
+  - files:
+      source:
+        - tests/
+    requirements:
+      run:
+        - python ${{ python_min }}.*
+        - pytest >=8
+    script:
+      - pytest -q tests
+
+about:
+  homepage: https://github.com/manucouto1/vmfstream
+  license: Apache-2.0
+  license_file:
+    - LICENSE
+    - NOTICE
+  summary: "Online story discovery with a memory of von Mises-Fisher nodes: no training while it reads."
+  description: |
+    vmfstream reads a stream of texts one at a time and assigns each to a node on arrival, by adding and forgetting
+    statistics of von Mises-Fisher nodes; nothing is trained while it reads. It comes with tools to retrieve themes,
+    follow nodes over time and see the memory's space in 3-D.
+  repository: https://github.com/manucouto1/vmfstream
+  documentation: https://manucouto1.github.io/vmfstream/
+
+extra:
+  recipe-maintainers:
+    - manucouto1

@@ -79,7 +79,7 @@ def page(name: str) -> None:
             except Exception:
                 print(f"{name}/{cell['name']} failed:\n{cell['code']}\n", file=sys.stderr)
                 traceback.print_exc()
-                raise SystemExit(1)
+                raise SystemExit(1) from None
             seconds = time.perf_counter() - start
             written = []
             for p in sorted(work.iterdir()):

@@ -1,0 +1,110 @@
+name: Release
+
+# A tag vX.Y.Z (or vX.Y.ZrcN, aN, bN) on a commit of main:
+#   1. the whole CI runs, and its package job builds the artifact that is published, unchanged;
+#   2. the tag must match vmfstream.__version__ (scripts/check_version.py);
+#   3. the package goes to TestPyPI, is installed from there in a clean environment and tested;
+#   4. a final version (no rc/a/b) goes to PyPI;
+#   5. a GitHub release is created with the files and notes from the commits.
+# conda-forge follows PyPI: its bot opens a pull request on the feedstock for each new PyPI version (conda/README.md).
+#
+# PyPI and TestPyPI accept the upload through trusted publishing (no tokens): each needs a publisher for this
+# repository, workflow release.yml and the environment named below.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      final: ${{ steps.check.outputs.final }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - id: check
+        run: uv run --no-project --with packaging python scripts/check_version.py "$GITHUB_REF_NAME"
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+  testpypi:
+    needs: [ci, version]
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/vmfstream/${{ needs.version.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  testpypi-install:
+    needs: [testpypi, version]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Install from TestPyPI and test
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/env"
+          # Dependencies from PyPI; only vmfstream itself from TestPyPI, so no other package can come from there.
+          uv pip install --python "$RUNNER_TEMP/env" numpy pytest
+          for attempt in 1 2 3 4 5 6; do
+            uv pip install --python "$RUNNER_TEMP/env" --no-deps --no-cache --index-url https://test.pypi.org/simple/ \
+              "vmfstream==$VERSION" && break
+            echo "not on the TestPyPI index yet; retrying"; sleep 30
+          done
+          "$RUNNER_TEMP/env/bin/python" -c "import vmfstream, sys; assert vmfstream.__version__ == sys.argv[1]" "$VERSION"
+          cp -r tests "$RUNNER_TEMP/tests"
+          cd "$RUNNER_TEMP" && env/bin/python -m pytest -q tests
+
+  pypi:
+    needs: [testpypi-install, version]
+    if: needs.version.outputs.final == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/vmfstream/${{ needs.version.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    needs: [testpypi-install, pypi, version]
+    if: ${{ !cancelled() && needs.testpypi-install.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.pypi.result) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          generate_release_notes: true
+          prerelease: ${{ needs.version.outputs.final != 'true' }}

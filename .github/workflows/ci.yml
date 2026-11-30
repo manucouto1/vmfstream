@@ -1,0 +1,95 @@
+name: CI
+
+# Every change to main or a pull request: lint, tests on every supported Python and the three systems, the package as
+# it will be published (built, checked, installed and tested outside the source tree) and the documentation build.
+# The release workflow calls this one first and publishes the artifact built here.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv run --locked ruff check .
+
+  test:
+    name: test (${{ matrix.os }}, Python ${{ matrix.python }}${{ matrix.lowest && ', lowest dependencies' || '' }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        lowest: [false]
+        include:
+          - { os: macos-latest, python: "3.13", lowest: false }
+          - { os: windows-latest, python: "3.13", lowest: false }
+          - { os: ubuntu-latest, python: "3.10", lowest: true }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Tests (locked dependencies)
+        if: ${{ !matrix.lowest }}
+        run: uv run --locked pytest -q
+      - name: Tests (the lowest versions pyproject.toml allows)
+        if: ${{ matrix.lowest }}
+        run: |
+          uv venv
+          uv pip install --resolution lowest-direct -e . "pytest>=8"
+          uv pip list | grep -i numpy
+          .venv/bin/python -m pytest -q
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Build the sdist, and the wheel from the sdist
+        run: uv build
+      - run: uvx twine check --strict dist/*
+      - name: Install the wheel in a clean environment and test it outside the source tree
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/wheel"
+          uv pip install --python "$RUNNER_TEMP/wheel" dist/*.whl pytest
+          cp -r tests "$RUNNER_TEMP/tests"
+          cd "$RUNNER_TEMP" && wheel/bin/python -m pytest -q tests
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - name: The playground's TypeScript memory gives the same node as Python for every item
+        run: |
+          uv run --locked python scripts/playground_reference.py
+          node --experimental-strip-types scripts/check_playground.mjs
+      - run: npm ci
+        working-directory: docs
+      - run: npx astro build
+        working-directory: docs

@@ -28,7 +28,7 @@ def target(url: str, here: Path, root: Path) -> str:
 def rewrite_html(text: str, here: Path, root: Path) -> str:
     text = ATTR.sub(lambda m: f'{m.group(1)}{target(m.group(2), here, root)}{m.group(3)}"', text)
     return re.sub(r'(srcset=")([^"]*)"', lambda m: m.group(1) + ", ".join(
-        " ".join([target(p.split()[0], here, root)] + p.split()[1:]) for p in m.group(2).split(",")) + '"', text)
+        " ".join([target(p.split()[0], here, root), *p.split()[1:]]) for p in m.group(2).split(",")) + '"', text)
 
 
 def main(dist: Path, out: Path) -> None:

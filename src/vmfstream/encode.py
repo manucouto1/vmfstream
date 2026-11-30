@@ -1,5 +1,6 @@
 """Sentence embeddings for texts (optional: ``pip install vmfstream[encode]``)."""
 
+import itertools
 import re
 
 import numpy as np
@@ -38,5 +39,5 @@ class SentenceEncoder:
         lengths = [max(len(s), 1) for s in sentences]
         flat = [x for s in sentences for x in (s or [""])]
         unit = self.model.encode(flat, batch_size=batch_size, normalize_embeddings=True, convert_to_numpy=True)
-        bounds = np.cumsum([0] + lengths)
-        return np.stack([unit[a:b].mean(0) for a, b in zip(bounds[:-1], bounds[1:])])
+        bounds = np.cumsum([0, *lengths])
+        return np.stack([unit[a:b].mean(0) for a, b in itertools.pairwise(bounds)])

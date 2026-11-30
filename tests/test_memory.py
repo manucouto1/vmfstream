@@ -3,8 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from vmfstream import History, Memory
-from vmfstream import vmf
+from vmfstream import History, Memory, vmf
 from vmfstream.metrics import bcubed
 
 
@@ -108,12 +107,12 @@ def test_save_and_load(tmp_path):
 
 
 def test_history_analyses(tmp_path):
-    z, labels, t = stream(2)
+    z, _labels, t = stream(2)
     history = Memory(dim=32, half_life=48, hard_write=True).read(z, t, projected=True)
     node = history.largest(1)[0]
     grid, mass = history.masses([node], every=12)
     assert mass.shape == (1, len(grid)) and mass.max() > 1
-    g, centre, m = history.trajectory(node, every=12)
+    _grid, centre, _mass = history.trajectory(node, every=12)
     assert np.allclose(np.linalg.norm(centre, axis=1), 1.0)
     ex = history.exemplars(node, central=3, diverse=2, duplicate=1.01)  # synthetic stories are tighter than news
     assert len(ex) == 5 and np.all(history.node[ex] == node)

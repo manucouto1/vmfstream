@@ -63,5 +63,5 @@ class Projection:
         data = np.load(path)
         projection = cls(int(data["dim"]))
         projection.mean, projection.components = data["mean"], data["components"]
-        projection.explained = data["explained"] if "explained" in data else None
+        projection.explained = data.get("explained")
         return projection

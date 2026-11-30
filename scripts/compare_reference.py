@@ -11,10 +11,10 @@ from pathlib import Path
 
 import numpy as np
 import torch
-
 from engrama.cli import EncodedStreams
 from engrama.config import MemoryConfig, ModelConfig
 from engrama.model.engrama import Engrama
+
 from vmfstream import Memory
 from vmfstream.metrics import bcubed
 

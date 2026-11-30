@@ -14,10 +14,23 @@ license-files = ["LICENSE", "NOTICE"]
 dependencies = ["numpy>=1.24"]
 keywords = ["story discovery", "online clustering", "von Mises-Fisher", "news streams", "topic tracking"]
 classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Intended Audience :: Science/Research",
   "Topic :: Scientific/Engineering :: Information Analysis",
 ]
+
+[project.urls]
+Homepage = "https://github.com/manucouto1/vmfstream"
+Documentation = "https://manucouto1.github.io/vmfstream/"
+Source = "https://github.com/manucouto1/vmfstream"
+Issues = "https://github.com/manucouto1/vmfstream/issues"
 
 [project.optional-dependencies]
 encode = ["sentence-transformers>=3"]
@@ -30,5 +43,21 @@ dev = ["pytest>=8", "ruff>=0.6"]
 [tool.hatch.version]
 path = "src/vmfstream/__init__.py"
 
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/README.md", "/LICENSE", "/NOTICE", "/CITATION.cff"]
+
 [tool.ruff]
 line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "C4", "UP", "SIM", "RUF"]
+ignore = [
+  "C408",  # dict(key=value) is the house style for keyword options
+  "B905",  # zip() over arrays of equal length by construction
+  "RUF001",  # en dashes in prose strings are intended
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Example cells import where they are first needed and end with the expression they display.
+"docs/examples/*.py" = ["B018", "E402", "UP031"]
