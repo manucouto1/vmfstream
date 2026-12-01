@@ -60,6 +60,13 @@ a.n,a.i{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted)
 .stage canvas{display:block;width:100%!important;height:100%!important;cursor:grab}
 .labels{position:absolute;inset:0;pointer-events:none}
 .lbl{position:absolute;transform:translate(-50%,-50%);font-family:var(--mono);font-size:11px;font-weight:600;color:#fff;border-radius:99px;padding:1px 6px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.lbl.w{font-weight:500;padding:1px 7px}.lbl.w b{font-weight:700;margin-right:5px}
+.lbl.part{font-size:10px;font-weight:500;padding:0 6px;box-shadow:0 1px 2px rgba(0,0,0,.22)}.lbl.part b{font-weight:700;margin-right:5px}.lbl.ink{color:#14213D}
+.tip{position:absolute;max-width:340px;pointer-events:none;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;line-height:1.35;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:3}
+.tip .when{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:3px}.tip .ws{font-weight:600}
+.parts .pt{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:1px 7px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--line);font-size:.8rem}.parts .pt:last-child{border:0}
+.parts .sw{width:11px;height:11px;border-radius:3px;display:inline-block}.parts .ws{font-weight:600}
+.parts .m{font-family:var(--mono);font-size:.72rem;color:var(--muted)}.parts .ex{grid-column:2 / 4;font-size:.78rem}
 .hud{position:absolute;left:11px;top:9px;font-family:var(--mono);font-size:12px;color:var(--muted);pointer-events:none}.hud b{color:var(--fg);font-weight:600}
 .hint{position:absolute;right:11px;bottom:8px;font-size:11px;color:var(--muted);pointer-events:none}
 .time{grid-area:time;position:relative;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:ew-resize;touch-action:none}
@@ -103,7 +110,7 @@ table.cand th{font-weight:500;color:var(--muted);font-size:.7rem}table.cand .num
     <div class="rows" id="rows"></div>
     <div class="log" id="log"></div>
   </section>
-  <section class="stage" id="stage"><div class="labels" id="labels"></div><div class="hud" id="hud"></div><div class="hint">drag to rotate · click a point or a cap</div></section>
+  <section class="stage" id="stage"><div class="labels" id="labels"></div><div class="hud" id="hud"></div><div class="tip" id="tip" hidden></div><div class="hint">drag to rotate · scroll to zoom into the nodes and their parts · hover or click a point · click a cap</div></section>
   <section class="panel insp" aria-label="Inspector"><h3 id="insp-h">Inspector</h3><div class="body" id="insp"></div></section>
   <section class="time" id="time" aria-label="Mass of the largest nodes over the stream; click or drag to choose a day"><canvas id="tl"></canvas></section>
 </div>
@@ -133,13 +140,16 @@ const DATA = /*DATA*/null;
     return p.dtype === 'json' ? JSON.parse(new TextDecoder().decode(buf)) : new TYPES[p.dtype](buf);
   }
   const [T, LAYOUT, Q, TEXT] = await Promise.all([unpack(DATA.times), unpack(DATA.layout), unpack(DATA.points), unpack(DATA.text)]);
+  // The words of every text (lowercase, without stop words), for the c-TF-IDF labels of nodes and parts.
+  const [VOCAB, WOFF, WID] = DATA.words ? await Promise.all([unpack(DATA.words.vocabulary), unpack(DATA.words.offset), unpack(DATA.words.id)]) : [null, null, null];
   const N = DATA.n;
   async function decodeReading(r, id){
     const node = Int32Array.from(await unpack(r.node)), surprise = Float32Array.from(await unpack(r.surprise), v => v/10);
     const share = r.share ? Float64Array.from(await unpack(r.share), v => v/65535) : new Float64Array(N).fill(1);
     const cand = r.candidates ? {k:r.candidates.k, node:await unpack(r.candidates.node), advantage:await unpack(r.candidates.advantage), posterior:await unpack(r.candidates.posterior)} : null;
     const [en, et] = await Promise.all([unpack(r.ended.node), unpack(r.ended.time)]), ended = Array.from(en, (k, j) => [k, et[j]]);
-    return {id, config:r.config, preset:r.preset, births:r.births, node, share, surprise, ended, cand};
+    const parts = r.parts ? {part:Int32Array.from(await unpack(r.parts.part)), item:await unpack(r.parts.item), node:await unpack(r.parts.node), absorbed:await unpack(r.parts.absorbed), keeper:await unpack(r.parts.keeper)} : null;
+    return {id, config:r.config, preset:r.preset, births:r.births, node, share, surprise, ended, cand, parts};
   }
   const READINGS = await Promise.all(DATA.readings.map(decodeReading));
   const POS = new Float32Array(N*3); for (let i = 0; i < N; i++){ POS[3*i] = LAYOUT[3*i]; POS[3*i+1] = LAYOUT[3*i+2]; POS[3*i+2] = LAYOUT[3*i+1]; }
@@ -200,7 +210,7 @@ self.onmessage = (e) => { const m = e.data;
 
   // ------------------------------------------------------------------ the reading shown
   let R = null, CFG, HALF, NODE, W, SURP, KAP, DRIFT, ND, K, BORN, ENDED, TOP, CAND, KC;
-  let count, ITEMS, BDAY, LDAY, MOFF, MASS, TOTAL, TOPMASS, ROWS;
+  let count, ITEMS, BDAY, LDAY, MOFF, MASS, TOTAL, TOPMASS, ROWS, PM, MGOFF, MGIDX;
   const itemsOf = k => ITEMS.subarray(count[k], count[k + 1]);
   function useReading(r, s){
     R = r; CFG = r.config; HALF = CFG.half_life; NODE = r.node; W = r.share; SURP = r.surprise; CAND = r.cand; KC = CAND ? CAND.k : 0;
@@ -209,6 +219,11 @@ self.onmessage = (e) => { const m = e.data;
     count = new Int32Array(K + 1); for (let i = 0; i < N; i++) count[NODE[i] + 1]++;
     for (let k = 0; k < K; k++) count[k + 1] += count[k];
     ITEMS = new Int32Array(N); { const fill = count.slice(0, K); for (let i = 0; i < N; i++) ITEMS[fill[NODE[i]]++] = i; }
+    // The merges of parts of each node, in stream order.
+    PM = r.parts; MGOFF = null; MGIDX = null;
+    if (PM){ const M = PM.item.length; MGOFF = new Int32Array(K + 1); for (let m = 0; m < M; m++) MGOFF[PM.node[m] + 1]++;
+      for (let k = 0; k < K; k++) MGOFF[k + 1] += MGOFF[k];
+      MGIDX = new Int32Array(M); const fill = MGOFF.slice(0, K); for (let m = 0; m < M; m++) MGIDX[fill[PM.node[m]]++] = m; }
     // Mass of every node at the end of every day of its life; total mass of the memory per day.
     MOFF = new Int32Array(K + 1); BDAY = new Int32Array(K); LDAY = new Int32Array(K);
     for (let k = 0; k < K; k++){
@@ -254,6 +269,48 @@ self.onmessage = (e) => { const m = e.data;
 
   let day = Math.max(0, Math.min(DAYS - 1, DATA.initial_day || 0)), sel = null, playing = null, matches = null, query = '';
 
+  // c-TF-IDF (Grootendorst, 2022), as vmfstream.words: each class one document, its items weighted by what the memory
+  // still keeps of them; a word weighs tf * log(1 + A / f), A the mean words per class, f its frequency in all classes.
+  function topWords(classes, count){
+    if (!WOFF) return classes.map(() => []);
+    const counts = [], totals = [], freq = new Map();
+    for (const c of classes){
+      const m = new Map(); let tot = 0;
+      for (let q = 0; q < c.items.length; q++){ const i = c.items[q], w = c.ws[q]; for (let p = WOFF[i]; p < WOFF[i + 1]; p++){ const t = WID[p]; m.set(t, (m.get(t) || 0) + w); tot += w; } }
+      m.forEach((v, t) => freq.set(t, (freq.get(t) || 0) + v)); counts.push(m); totals.push(tot);
+    }
+    const A = totals.reduce((a, b) => a + b, 0)/Math.max(classes.length, 1);
+    return counts.map((m, j) => { if (!totals[j]) return []; const s = []; m.forEach((v, t) => s.push([v/totals[j]*Math.log(1 + A/freq.get(t)), t]));
+      s.sort((a, b) => b[0] - a[0] || (VOCAB[a[1]] < VOCAB[b[1]] ? -1 : 1)); return s.slice(0, count).map(x => VOCAB[x[1]]); });
+  }
+  // The parts of a node on a day, from the record: each item in the part it went to, or in the one that absorbed it
+  // in a merge made by an earlier item. Mass and centre (on the 3-D layout) are forgotten sums, as for the nodes.
+  function partsOf(s, cutoff){
+    const owner = new Map();
+    for (let q = MGOFF[s.k]; q < MGOFF[s.k + 1]; q++){ const m = MGIDX[q]; if (PM.item[m] >= cutoff) break; owner.set(PM.absorbed[m], PM.keeper[m]); }
+    const root = p => { while (owner.has(p)) p = owner.get(p); return p; };
+    const acc = new Map();
+    for (let q = 0; q < s.items.length; q++){
+      const i = s.items[q], w = s.ws[q], p = root(PM.part[i]); let a = acc.get(p);
+      if (!a){ a = {p, S:[0,0,0], N:0, items:[], ws:[]}; acc.set(p, a); }
+      a.S[0] += w*POS[3*i]; a.S[1] += w*POS[3*i+1]; a.S[2] += w*POS[3*i+2]; a.N += w; a.items.push(i); a.ws.push(w);
+    }
+    const out = [...acc.values()].filter(a => a.N >= 0.05).sort((a, b) => b.N - a.N);
+    for (const a of out){ const len = Math.hypot(a.S[0], a.S[1], a.S[2]), Rb = Math.min(len/(a.N + 0.5), 1 - 1e-6);
+      a.mu = [a.S[0]/len, a.S[1]/len, a.S[2]/len]; a.kappa = Math.min(Rb*(3 - Rb*Rb)/(1 - Rb*Rb), KMAX3);
+      a.logNorm = Math.log(a.kappa) - Math.log(4*Math.PI) - (a.kappa + Math.log1p(-Math.exp(-2*a.kappa)) - LN2); }
+    const words = out.length > 1 ? topWords(out, 3) : [s.words ? s.words.slice(0, 3) : []];
+    out.forEach((a, j) => { a.words = words[j]; a.rank = j; for (const i of a.items) PART_OF.set(i, a); });
+    return out;
+  }
+  let PART_OF = new Map();
+  // A part is drawn in a shade of its node's colour: the heaviest in the colour itself, the others lighter or darker.
+  const SHADES = [0, 0.34, -0.3, 0.58, -0.5, 0.74, -0.64, 0.85];
+  function shadeOf(k, rank){ const c = new THREE.Color(colorOf(k)), f = SHADES[rank % SHADES.length]; return f >= 0 ? c.lerp(new THREE.Color('#ffffff'), f) : c.lerp(new THREE.Color('#000000'), -f); }
+  let LOD = 0; // 0: the sphere from afar; 1: words of the nodes; 2: the parts of the nodes
+  const lodOf = dist => dist > 3.6 ? 0 : dist > 2.7 ? 1 : 2;
+  const showParts = s => s.parts && s.parts.length > 1 && (LOD === 2 || (sel && sel.kind === 'node' && sel.id === s.k));
+
   // ------------------------------------------------------------------ sphere
   const stage = $('stage'), hud = $('hud');
   const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
@@ -261,7 +318,7 @@ self.onmessage = (e) => { const m = e.data;
   stage.insertBefore(renderer.domElement, stage.firstChild);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100); camera.position.set(0.95, 0.65, 3.95);
   const controls = new THREE.OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 1.5; controls.maxDistance = 7; controls.rotateSpeed = 0.6;
+  controls.enableDamping = true; controls.enablePan = false; controls.minDistance = 1.22; controls.maxDistance = 7; controls.rotateSpeed = 0.6;
   scene.add(new THREE.AmbientLight(0xffffff, 0.78)); const sun = new THREE.DirectionalLight(0xffffff, 0.32); scene.add(sun);
   const sphereGeo = new THREE.SphereGeometry(1, 144, 96);
   const sphereCol = new Float32Array(sphereGeo.attributes.position.count*3); sphereGeo.setAttribute('color', new THREE.BufferAttribute(sphereCol, 3));
@@ -269,9 +326,9 @@ self.onmessage = (e) => { const m = e.data;
   const pgeo = new THREE.BufferGeometry(); const pp = new Float32Array(N*3); for (let i = 0; i < N*3; i++) pp[i] = POS[i]*1.006;
   pgeo.setAttribute('position', new THREE.BufferAttribute(pp, 3)); const pointCol = new Float32Array(N*3); pgeo.setAttribute('color', new THREE.BufferAttribute(pointCol, 3));
   const points = new THREE.Points(pgeo, new THREE.PointsMaterial({size:3.4, sizeAttenuation:false, vertexColors:true})); scene.add(points);
-  const hgeo = new THREE.BufferGeometry(), hpos = new Float32Array(N*3); hgeo.setAttribute('position', new THREE.BufferAttribute(hpos, 3)); hgeo.setDrawRange(0, 0);
+  const hgeo = new THREE.BufferGeometry(), hpos = new Float32Array(N*3), hcol = new Float32Array(N*3); hgeo.setAttribute('position', new THREE.BufferAttribute(hpos, 3)); hgeo.setAttribute('color', new THREE.BufferAttribute(hcol, 3)); hgeo.setDrawRange(0, 0);
   const disc = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.beginPath(); g.arc(32, 32, 28, 0, 2*Math.PI); g.fill(); return new THREE.CanvasTexture(c); })();
-  const hpoints = new THREE.Points(hgeo, new THREE.PointsMaterial({size:7, sizeAttenuation:false, color:0xffffff, map:disc, alphaTest:0.5, transparent:true})); scene.add(hpoints);
+  const hpoints = new THREE.Points(hgeo, new THREE.PointsMaterial({size:7, sizeAttenuation:false, vertexColors:true, map:disc, alphaTest:0.5, transparent:true})); scene.add(hpoints);
   let focusTo = null; controls.addEventListener('start', () => { focusTo = null; });
   function focus(x, y, z){ const l = Math.hypot(x, y, z); if (l < 1e-6) return; focusTo = new THREE.Vector3(x/l, y/l, z/l); }
   const mark = new THREE.Mesh(new THREE.RingGeometry(0.018, 0.028, 32), new THREE.MeshBasicMaterial({color:0xffffff, side:THREE.DoubleSide})); mark.visible = false; scene.add(mark);
@@ -286,8 +343,8 @@ self.onmessage = (e) => { const m = e.data;
     const acc = new Map();
     for (let i = first; i < last; i++){
       const k = NODE[i]; if (ENDED[k] <= now) continue; const w = weight(i, now);
-      let s = acc.get(k); if (!s){ s = {k, S:[0,0,0], N:0}; acc.set(k, s); }
-      s.S[0] += w*POS[3*i]; s.S[1] += w*POS[3*i+1]; s.S[2] += w*POS[3*i+2]; s.N += w;
+      let s = acc.get(k); if (!s){ s = {k, S:[0,0,0], N:0, items:[], ws:[]}; acc.set(k, s); }
+      s.S[0] += w*POS[3*i]; s.S[1] += w*POS[3*i+1]; s.S[2] += w*POS[3*i+2]; s.N += w; s.items.push(i); s.ws.push(w);
     }
     const out = [];
     acc.forEach(s => {
@@ -297,6 +354,8 @@ self.onmessage = (e) => { const m = e.data;
       s.logNorm = Math.log(s.kappa) - Math.log(4*Math.PI) - (s.kappa + Math.log1p(-Math.exp(-2*s.kappa)) - LN2);
       out.push(s);
     });
+    const words = topWords(out, 4); out.forEach((s, j) => { s.words = words[j]; });
+    PART_OF = new Map(); if (PM) for (const s of out) s.parts = partsOf(s, last);
     let lo = last; while (lo > 0 && weight(lo - 1, now) >= EPS_W) lo--;
     return {now, first:lo, last, caps:out};
   }
@@ -308,14 +367,17 @@ self.onmessage = (e) => { const m = e.data;
   function paintSphere(){
     const base = new THREE.Color(css('--sphere')), pos = sphereGeo.attributes.position.array, total = caps.reduce((a, s) => a + s.N, 0), logU = -Math.log(4*Math.PI);
     const colors = caps.map(s => new THREE.Color(colorOf(s.k))), lw = caps.map(s => Math.log(s.N/total)), c = new THREE.Color(), selNode = sel && sel.kind === 'node' ? sel.id : -1;
-    const terms = new Float64Array(caps.length);
+    const terms = new Float64Array(caps.length), shades = caps.map(s => showParts(s) ? s.parts.map(a => shadeOf(s.k, a.rank)) : null);
     for (let v = 0; v < pos.length/3; v++){
       const x = pos[3*v], y = pos[3*v+1], z = pos[3*v+2]; let best = -Infinity, bi = -1;
       for (let k = 0; k < caps.length; k++){ const s = caps[k]; const t = lw[k] + s.logNorm + s.kappa*(s.mu[0]*x + s.mu[1]*y + s.mu[2]*z); terms[k] = t; if (t > best){ best = t; bi = k; } }
       let sum = 0; for (let k = 0; k < caps.length; k++) sum += Math.exp(terms[k] - best);
       let a = Math.max(0, Math.min(1, (best + Math.log(sum) - logU)/3.5)); a = Math.pow(a, 0.8)*0.92;
       if (bi >= 0 && selNode >= 0 && caps[bi].k !== selNode) a *= 0.2;
-      c.copy(base); if (bi >= 0) c.lerp(colors[bi], a); sphereCol[3*v] = c.r; sphereCol[3*v+1] = c.g; sphereCol[3*v+2] = c.b;
+      let col = bi >= 0 ? colors[bi] : null;
+      if (bi >= 0 && shades[bi]){ const s = caps[bi], ps = s.parts; let bt = -Infinity;
+        for (let j = 0; j < ps.length; j++){ const q = ps[j], u = Math.log(q.N/s.N) + q.logNorm + q.kappa*(q.mu[0]*x + q.mu[1]*y + q.mu[2]*z); if (u > bt){ bt = u; col = shades[bi][j]; } } }
+      c.copy(base); if (col) c.lerp(col, a); sphereCol[3*v] = c.r; sphereCol[3*v+1] = c.g; sphereCol[3*v+2] = c.b;
     }
     sphereGeo.attributes.color.needsUpdate = true;
   }
@@ -331,36 +393,71 @@ self.onmessage = (e) => { const m = e.data;
       c.copy(bg).lerp(new THREE.Color(colorOf(NODE[i])), a).multiplyScalar(dark ? 1.12 : 0.82); pointCol[3*i] = c.r; pointCol[3*i+1] = c.g; pointCol[3*i+2] = c.b;
     }
     points.geometry.setDrawRange(st.first, st.last - st.first); points.geometry.attributes.color.needsUpdate = true;
-    let h = 0;
-    for (let i = st.first; i < st.last; i++){ if (matches ? matches.has(i) : NODE[i] === selNode){ hpos[3*h] = POS[3*i]*1.008; hpos[3*h+1] = POS[3*i+1]*1.008; hpos[3*h+2] = POS[3*i+2]*1.008; h++; } }
-    hgeo.setDrawRange(0, h); hgeo.attributes.position.needsUpdate = true; hgeo.computeBoundingSphere();
-    hpoints.material.color.set(matches ? css('--hit') : selNode >= 0 ? colorOf(selNode) : '#ffffff'); hpoints.visible = h > 0;
+    let h = 0; const selCap = selNode >= 0 ? caps.find(s => s.k === selNode) : null, byPart = selCap && showParts(selCap);
+    const plain = new THREE.Color(matches ? css('--hit') : selNode >= 0 ? colorOf(selNode) : '#ffffff'), shades = byPart ? selCap.parts.map(a => shadeOf(selNode, a.rank)) : null;
+    for (let i = st.first; i < st.last; i++){ if (matches ? matches.has(i) : NODE[i] === selNode){
+      hpos[3*h] = POS[3*i]*1.008; hpos[3*h+1] = POS[3*i+1]*1.008; hpos[3*h+2] = POS[3*i+2]*1.008;
+      const a = byPart ? PART_OF.get(i) : null, col = a ? shades[a.rank] : plain; hcol[3*h] = col.r; hcol[3*h+1] = col.g; hcol[3*h+2] = col.b; h++; } }
+    hgeo.setDrawRange(0, h); hgeo.attributes.position.needsUpdate = true; hgeo.attributes.color.needsUpdate = true; hgeo.computeBoundingSphere(); hpoints.visible = h > 0;
     if (sel && sel.kind === 'item' && sel.id >= st.first && sel.id < st.last){ const i = sel.id; mark.position.set(POS[3*i]*1.012, POS[3*i+1]*1.012, POS[3*i+2]*1.012); mark.lookAt(0, 0, 0); mark.material.color.set(css('--fg')); mark.visible = true; }
     else mark.visible = false;
-    labelsBox.innerHTML = ''; labelEls = [];
-    for (const s of caps){
-      if (!(TOP[s.k] >= 0 && s.N >= 0.5) && s.k !== selNode) continue;
-      const el = document.createElement('div'); el.className = 'lbl'; el.style.background = colorOf(s.k); el.textContent = TOP[s.k] >= 0 ? TOP[s.k] + 1 : '#' + s.k;
-      labelsBox.appendChild(el); labelEls.push({el, mu:s.mu, k:s.k});
-    }
+    refreshLabels();
     hud.innerHTML = '<b>' + fmtDate(day) + '</b><br>' + ROWS[day] + ' / ' + CFG.max_nodes + ' rows in use<br>' + caps.length + ' caps drawn (mass ≥ 0.1)';
+  }
+  // Labels by level of detail: from afar, the numbers of the largest nodes; closer, the words of every node with
+  // some mass; closer still, the words of each part of a node, in its shade. The heaviest win where labels overlap.
+  const light = hex => { const c = new THREE.Color(hex); return 0.2126*c.r + 0.7152*c.g + 0.0722*c.b > 0.55; };
+  function refreshLabels(){
+    labelsBox.innerHTML = ''; labelEls = []; const selNode = sel && sel.kind === 'node' ? sel.id : sel && sel.kind === 'item' ? NODE[sel.id] : -1, out = [];
+    const add = (html, cls, mu, pri, bg, k) => out.push({html, cls, mu, pri, bg, k});
+    for (const s of caps){
+      const top = TOP[s.k] >= 0, mine = s.k === selNode, badge = top ? '<b>' + (TOP[s.k] + 1) + '</b>' : '', pri = (mine ? 1e6 : 0) + (top ? 1e3 : 0) + s.N;
+      if (showParts(s)){ for (const a of s.parts) if (a.N >= 0.2 && a.words.length) add((a.rank === 0 ? badge : '') + esc(a.words.join(' · ')), 'part', a.mu, pri - a.rank*1e-3, '#' + shadeOf(s.k, a.rank).getHexString(), s.k); continue; }
+      if (LOD === 0 || !s.words || !s.words.length){ if ((top && s.N >= 0.5) || mine) add(top ? String(TOP[s.k] + 1) : '#' + s.k, '', s.mu, pri, colorOf(s.k), s.k); continue; }
+      if (s.N >= 0.5 || mine) add(badge + esc(s.words.slice(0, 3).join(' · ')), 'w', s.mu, pri, colorOf(s.k), s.k);
+    }
+    out.sort((a, b) => b.pri - a.pri);
+    for (const L of out.slice(0, 400)){ const el = document.createElement('div'); el.className = 'lbl ' + L.cls + (light(L.bg) ? ' ink' : ''); el.style.background = L.bg; el.innerHTML = L.html; el.hidden = true; labelsBox.appendChild(el); labelEls.push({el, mu:L.mu, k:L.k, w:0, h:0}); }
   }
   const v3 = new THREE.Vector3(), camDir = new THREE.Vector3();
   function placeLabels(){
-    const w = stage.clientWidth, h = stage.clientHeight; camDir.copy(camera.position).normalize(); const selNode = sel && sel.kind === 'node' ? sel.id : -1;
-    for (const {el, mu, k} of labelEls){ v3.set(mu[0], mu[1], mu[2]); if (v3.dot(camDir) < 0.2){ el.hidden = true; continue; }
-      v3.multiplyScalar(1.04).project(camera); el.hidden = false; el.style.left = ((v3.x + 1)/2*w) + 'px'; el.style.top = ((1 - v3.y)/2*h) + 'px'; el.style.opacity = selNode >= 0 && selNode !== k ? 0.35 : 1; }
+    const w = stage.clientWidth, h = stage.clientHeight, dist = camera.position.length(); camDir.copy(camera.position).normalize();
+    const selNode = sel && sel.kind === 'node' ? sel.id : -1, horizon = Math.max(0.2, 1/dist + 0.04), boxes = [];
+    for (const L of labelEls){ const el = L.el; v3.set(L.mu[0], L.mu[1], L.mu[2]); if (v3.dot(camDir) < horizon){ el.hidden = true; continue; }
+      v3.multiplyScalar(1.04).project(camera); const x = (v3.x + 1)/2*w, y = (1 - v3.y)/2*h;
+      if (x < -40 || x > w + 40 || y < -20 || y > h + 20){ el.hidden = true; continue; }
+      if (!L.w){ el.hidden = false; L.w = el.offsetWidth; L.h = el.offsetHeight; }
+      const b = [x - L.w/2 - 2, y - L.h/2 - 1, x + L.w/2 + 2, y + L.h/2 + 1];
+      if (boxes.some(c => b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1])){ el.hidden = true; continue; }
+      boxes.push(b); el.hidden = false; el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.opacity = selNode >= 0 && selNode !== L.k ? 0.4 : 1; }
   }
   const ray = new THREE.Raycaster(); ray.params.Points.threshold = 0.016; const mouse = new THREE.Vector2(); let down = null;
   renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
   renderer.domElement.addEventListener('pointerup', e => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
     const r = renderer.domElement.getBoundingClientRect(); mouse.set((e.clientX - r.left)/r.width*2 - 1, -(e.clientY - r.top)/r.height*2 + 1); ray.setFromCamera(mouse, camera);
-    const hits = ray.intersectObject(points).filter(h => h.point.dot(camera.position) > 0);
+    const hits = ray.intersectObject(points).filter(h => h.point.dot(camera.position) > 1.01);
     if (hits.length){ hits.sort((a, b) => a.distanceToRay - b.distanceToRay); select({kind:'item', id:hits[0].index}); return; }
     const on = ray.intersectObject(sphere); if (!on.length) return;
     const p = on[0].point, c = capAt(p.x, p.y, p.z); if (c.k >= 0 && c.score - Math.log(1/(4*Math.PI)) > 0.5) select({kind:'node', id:c.k});
   });
+  // Hover: the item under the pointer, its date, node and part.
+  const tip = $('tip'); let hoverAt = null, hoverRaf = 0;
+  function nodeWords(k){ const s = caps.find(c => c.k === k); return s && s.words && s.words.length ? s.words.slice(0, 3).join(' · ') : ''; }
+  function hover(){
+    hoverRaf = 0; if (!hoverAt){ tip.hidden = true; return; }
+    const r = renderer.domElement.getBoundingClientRect(); mouse.set((hoverAt[0] - r.left)/r.width*2 - 1, -(hoverAt[1] - r.top)/r.height*2 + 1); ray.setFromCamera(mouse, camera);
+    const hits = ray.intersectObject(points).filter(h => h.point.dot(camera.position) > 1.01);
+    if (!hits.length){ tip.hidden = true; renderer.domElement.style.cursor = ''; return; }
+    hits.sort((a, b) => a.distanceToRay - b.distanceToRay); const i = hits[0].index, k = NODE[i], part = PART_OF.get(i), nw = nodeWords(k);
+    let html = '<div>' + esc(short(textOf(i), 160)) + '</div><div class="when">' + esc(fmtDate(DAY[i])) + ' · #' + k + (nw ? ' <span class="ws">' + esc(nw) + '</span>' : '') + '</div>';
+    if (part && part.words.length && caps.find(c => c.k === k).parts.length > 1) html += '<div class="when">part: <span class="ws">' + esc(part.words.join(' · ')) + '</span></div>';
+    tip.innerHTML = html; tip.hidden = false; renderer.domElement.style.cursor = 'pointer';
+    const sx = hoverAt[0] - stage.getBoundingClientRect().left, sy = hoverAt[1] - stage.getBoundingClientRect().top, tw = tip.offsetWidth, th = tip.offsetHeight;
+    tip.style.left = Math.min(stage.clientWidth - tw - 6, sx + 14) + 'px'; tip.style.top = (sy + 16 + th > stage.clientHeight ? sy - th - 10 : sy + 16) + 'px';
+  }
+  renderer.domElement.addEventListener('pointermove', e => { if (e.buttons){ hoverAt = null; tip.hidden = true; return; } hoverAt = [e.clientX, e.clientY]; if (!hoverRaf) hoverRaf = requestAnimationFrame(hover); });
+  renderer.domElement.addEventListener('pointerleave', () => { hoverAt = null; tip.hidden = true; });
 
   // ---------------------------------------------------------------- timeline
   const tl = $('tl'), tbox = $('time'); let base = null, geo = null;
@@ -472,7 +569,7 @@ self.onmessage = (e) => { const m = e.data;
   }
   function showHelp(){
     $('insp-h').textContent = 'Inspector';
-    let html = '<p class="muted">Click a point to see its item and why it went where it went. Click a cap, a row of the memory or a band of the timeline to inspect a node. Drag the timeline or use ← → to change the day.' + (READINGS.length > 1 || SERVER ? ' The bar above switches to the same stream read with other settings; a selected item or node is kept.' + (SERVER ? ' Values in italics have not been read yet: choosing one makes the library read the stream with it, which takes a while on a long stream.' : '') : '') + '</p><h4>Largest nodes</h4><div class="legend">';
+    let html = '<p class="muted">Scroll into the sphere: the nodes show their words and, closer, their parts, each in a shade of the node\'s colour. Hover a point to read it; click it to see why it went where it went. Click a cap, a row of the memory or a band of the timeline to inspect a node. Drag the timeline or use ← → to change the day.' + (READINGS.length > 1 || SERVER ? ' The bar above switches to the same stream read with other settings; a selected item or node is kept.' + (SERVER ? ' Values in italics have not been read yet: choosing one makes the library read the stream with it, which takes a while on a long stream.' : '') : '') + '</p><h4>Largest nodes</h4><div class="legend">';
     const tops = []; for (let k = 0; k < K; k++) if (TOP[k] >= 0) tops.push(k); tops.sort((a, b) => TOP[a] - TOP[b]);
     for (const k of tops) html += '<button type="button" data-node="' + k + '"><span class="num" style="background:' + PAL[TOP[k]] + '">' + (TOP[k] + 1) + '</span><span>' + esc(labelOf(k)) + '<br><span class="muted mono" style="font-size:.7rem">#' + k + ' · ' + ND.size[k] + ' items · ' + esc(fmtDate(BDAY[k])) + ' – ' + esc(fmtDate(dayOfT(T[itemsOf(k)[itemsOf(k).length - 1]]))) + '</span></span></button>';
     $('insp').innerHTML = html + '</div>';
@@ -487,7 +584,16 @@ self.onmessage = (e) => { const m = e.data;
     html += '<dt>Left</dt><dd>' + (isFinite(ENDED[k]) ? esc(fmtDate(dayOfT(ENDED[k]))) + ', ' + reasonText(k) : 'still in memory at the end') + '</dd>';
     html += '<dt>Items</dt><dd>' + ND.size[k] + ' in all · ' + upto.length + ' by this day</dd>';
     if (day >= BDAY[k] && day <= LDAY[k]){ const li = lastItemBy(k, now); html += '<dt>Today</dt><dd>mass ' + fmt(massOn(k, day)) + ' · κ ' + (li >= 0 ? Math.round(KAP[li]) : '—') + '</dd>'; }
+    const cap = caps.find(c => c.k === k);
+    if (cap && cap.words && cap.words.length) html += '<dt>Words</dt><dd class="words">' + esc(cap.words.join(' · ')) + '</dd>';
     html += '</dl>';
+    if (cap && cap.parts && cap.parts.length){
+      html += '<h4>Its parts on this day</h4>' + (cap.parts.length > 1 ? '' : '<p class="muted">A single part: the node has not split its recent content.</p>') + '<div class="parts">';
+      for (const a of cap.parts){ const c = centralOf(a.items, a.ws);
+        html += '<div class="pt"><span class="sw" style="background:#' + shadeOf(k, a.rank).getHexString() + '"></span><span class="ws">' + esc(a.words.join(' · ') || '—') + '</span><span class="m">mass ' + fmt(a.N, a.N < 10 ? 2 : 1) + ' · ' + a.items.length + ' items</span>'
+          + (c >= 0 ? '<span class="ex">' + itemLink(c) + '</span>' : '') + '</div>'; }
+      html += '</div><p class="muted" style="font-size:.75rem">Each item enters its node as a part of its own; over ' + CFG.parts + ' parts, the two whose merge loses least resultant length become one. Parts are never read: they change no assignment. Words: c-TF-IDF of each part against the node\'s other parts.</p>';
+    } else if (!PM && cap) html += '<p class="muted" style="font-size:.75rem">This reading keeps no parts (<span class="mono">Memory(parts=…)</span>).</p>';
     const days = [], mass = []; for (let d = BDAY[k]; d <= LDAY[k]; d++){ days.push(d); mass.push(massOn(k, d)); }
     const ix = Array.from(its, i => DAY[i]), x1 = Math.max(LDAY[k], BDAY[k] + 1), color = colorOf(k);
     html += '<h4>Over its life</h4>';
@@ -507,11 +613,19 @@ self.onmessage = (e) => { const m = e.data;
     if (det && det.near.length) html += '<h4>Nearest nodes when it last received an item</h4><ul class="list">' + det.near.map(([j, c]) => '<li>' + nodeLink(j, true) + ' <span class="mono muted">cos ' + fmt(c) + '</span></li>').join('') + '</ul>';
     $('insp').innerHTML = html;
   }
+  // The item closest to the forgotten centre of a set of items, in the memory's own space (the stored 8-bit points).
+  function centralOf(items, ws){
+    if (!items.length) return -1; const d = DATA.dim, c = new Float64Array(d), unit = new Float64Array(items.length);
+    for (let q = 0; q < items.length; q++){ const o = items[q]*d; let n = 0; for (let j = 0; j < d; j++) n += Q[o + j]*Q[o + j]; unit[q] = 1/Math.sqrt(n || 1); for (let j = 0; j < d; j++) c[j] += ws[q]*unit[q]*Q[o + j]; }
+    let best = -Infinity, bi = -1; for (let q = 0; q < items.length; q++){ const o = items[q]*d; let s = 0; for (let j = 0; j < d; j++) s += c[j]*Q[o + j]; s *= unit[q]; if (s > best){ best = s; bi = items[q]; } }
+    return bi;
+  }
   function showItem(i){
     const k = NODE[i], d = DAY[i], first = itemsOf(k)[0] === i;
     $('insp-h').textContent = 'Item ' + i;
     let html = '<div class="title"><span>' + esc(textOf(i)) + '</span></div><dl class="facts"><dt>Date</dt><dd>' + esc(fmtDate(d)) + (d !== day ? ' <a class="i" data-day="' + d + '">go</a>' : '') + '</dd>';
-    html += '<dt>Node</dt><dd>' + nodeLink(k) + (first ? ' <span class="badge b-new">opened it</span>' : '') + '</dd>';
+    html += '<dt>Node</dt><dd>' + nodeLink(k) + (first ? ' <span class="badge b-new">opened it</span>' : '') + (nodeWords(k) ? ' <span class="words">' + esc(nodeWords(k)) + '</span>' : '') + '</dd>';
+    const part = PART_OF.get(i); if (part && caps.find(c => c.k === k).parts.length > 1) html += '<dt>Part</dt><dd><span class="sw" style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#' + shadeOf(k, part.rank).getHexString() + '"></span> <span class="words">' + esc(part.words.join(' · ')) + '</span></dd>';
     html += '<dt>Share</dt><dd>' + fmt(W[i]) + (W[i] < 0.995 ? ' (soft write: the rest went to other options)' : '') + '</dd>';
     html += '<dt>Surprise</dt><dd>' + fmt(SURP[i], 1) + ' nats</dd><dt>Node κ after</dt><dd>' + Math.round(KAP[i]) + '</dd></dl>';
     if (KC){
@@ -685,7 +799,9 @@ self.onmessage = (e) => { const m = e.data;
   window.addEventListener('message', e => { if (e.data && (e.data.theme === 'dark' || e.data.theme === 'light')) document.documentElement.setAttribute('data-theme', e.data.theme); });
   (function loop(){ requestAnimationFrame(loop);
     if (focusTo){ const dist = camera.position.length(), cur = camera.position.clone().normalize(); cur.lerp(focusTo, 0.12).normalize(); camera.position.copy(cur.multiplyScalar(dist)); if (cur.angleTo(focusTo) < 0.01) focusTo = null; }
-    controls.update(); sun.position.copy(camera.position).add(new THREE.Vector3(1.5, 2, 0)); renderer.render(scene, camera); placeLabels(); })();
+    controls.update(); sun.position.copy(camera.position).add(new THREE.Vector3(1.5, 2, 0));
+    const lod = lodOf(camera.position.length()); if (lod !== LOD && caps){ LOD = lod; paintSphere(); refreshLabels(); }
+    renderer.render(scene, camera); placeLabels(); })();
   if (DATA.home) $('brand').insertAdjacentHTML('afterbegin', '<a href="' + esc(DATA.home) + '">← Documentation</a>');
   await engine.started;
   useReading(READINGS[0], await summaryOf(READINGS[0], true));

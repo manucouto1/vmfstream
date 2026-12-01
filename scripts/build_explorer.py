@@ -29,7 +29,8 @@ from vmfstream.viz.explorer import GRID as AXES
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".cache/explorer"
-PRESETS = [Memory().config(), Memory.main().config()]
+PARTS = 6  # every reading keeps the parts of its nodes, for the zoom; they change no assignment
+PRESETS = [Memory(parts=PARTS).config(), Memory.main(parts=PARTS).config()]
 
 
 def configurations() -> list[dict]:
@@ -45,7 +46,7 @@ def configurations() -> list[dict]:
 
 
 def name(config: dict) -> str:
-    return "-".join(f"{k}={config[k]}" for k in sorted(AXES))
+    return "-".join(f"{k}={config[k]}" for k in sorted(AXES)) + f"-parts={config['parts']}"
 
 
 def read(config: dict) -> str:

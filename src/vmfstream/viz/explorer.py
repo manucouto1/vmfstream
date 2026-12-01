@@ -14,6 +14,7 @@ import numpy as np
 from vmfstream.history import History
 from vmfstream.memory import Memory
 from vmfstream.viz.sphere import sphere_layout
+from vmfstream.words import tokenize
 
 # The values the page offers for each setting when it can read on demand (serve); the docs' explorer reads them all.
 GRID = {"half_life": [12.0, 24.0, 48.0, 96.0, 168.0], "max_concentration": [150.0, 250.0, 350.0, 500.0, 1000.0],
@@ -34,14 +35,16 @@ def _inline(value: object, dtype: str) -> dict:
     return {"dtype": dtype, "data": base64.b64encode(gzip.compress(_bytes(value, dtype), mtime=0)).decode("ascii")}
 
 
-def _presets(dim: int) -> dict:
-    """The library's two configurations, by name."""
-    return {"Memory()": Memory(dim=dim).config(), "Memory.main()": Memory.main(dim=dim).config()}
+def _presets(dim: int, parts: int = 0) -> dict:
+    """The library's two configurations, by name, keeping the parts of the stream's readings (they change no
+    assignment)."""
+    return {"Memory()": Memory(dim=dim, parts=parts).config(), "Memory.main()": Memory.main(dim=dim, parts=parts).config()}
 
 
 def _preset(config: dict) -> str | None:
     """The name of the library's configuration this one is, if any."""
-    return next((name for name, preset in _presets(config["dim"]).items() if preset == config), None)
+    presets = _presets(config["dim"], config.get("parts", 0))
+    return next((name for name, preset in presets.items() if preset == config), None)
 
 
 def _reading(history: History, pack: Pack) -> dict:
@@ -53,6 +56,11 @@ def _reading(history: History, pack: Pack) -> dict:
         "surprise": pack(np.clip(np.round(history.surprise * 10), -32767, 32767), "int16"),  # tenths of a nat
         "ended": {"node": pack(ended, "int32"), "time": pack([history.ended[k] for k in ended], "float64")},
     }
+    if history.config.get("parts"):
+        part, merges = history.part, history.merges
+        reading["parts"] = {"part": pack(part, "int16" if part.max() < 32767 else "int32"),
+                            "item": pack(merges[:, 0], "int32"), "node": pack(merges[:, 1], "int32"),
+                            "absorbed": pack(merges[:, 2], "int32"), "keeper": pack(merges[:, 3], "int32")}
     if history.traced:
         reading["candidates"] = {"k": history.traced, "node": pack(history.candidates.reshape(-1), "int32"),
                                  "advantage": pack(history.advantage.reshape(-1), "float32"),
@@ -76,12 +84,19 @@ def _payload(history: History, variants: Sequence[History], layout: np.ndarray |
     xyz = sphere_layout(history) if layout is None else np.asarray(layout)
     points = history.points.astype(np.float64)
     scale = np.maximum(np.abs(points).max(1, keepdims=True), 1e-12)
+    words = None
+    if titles is not None:  # the words of every text, for the c-TF-IDF labels of nodes and parts
+        vocabulary, ids = tokenize(titles)
+        offset = np.concatenate([[0], np.cumsum([len(i) for i in ids])])
+        flat = np.concatenate(ids) if ids else np.zeros(0, np.int64)
+        words = {"vocabulary": pack(vocabulary, "json"), "offset": pack(offset, "int32"),
+                 "id": pack(flat, "uint16" if len(vocabulary) < 65535 else "int32")}
     return {
         "title": title, "home": home, "start": None if start is None else start.timestamp(),
         "initial_day": int(initial_day), "top": int(top), "n": len(history), "dim": int(points.shape[1]),
         "times": pack(history.times, "float64"), "layout": pack(xyz, "float32"),
         "points": pack(np.clip(np.round(points * 127 / scale), -127, 127), "int8"),
-        "text": None if titles is None else pack(titles, "json"),
+        "text": None if titles is None else pack(titles, "json"), "words": words,
         "readings": [_reading(h, pack) for h in (history, *variants)],
         "server": server,
     }

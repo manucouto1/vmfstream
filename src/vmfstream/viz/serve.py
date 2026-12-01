@@ -37,7 +37,8 @@ class Explorer:
         self._lock = threading.Lock()
         self._pending: dict[str, Future] = {}
         self._worker = ThreadPoolExecutor(1)  # one reading at a time: each takes a CPU thread for its whole length
-        server = None if points is None else {"grid": GRID, "presets": _presets(history.config["dim"])}
+        server = None if points is None else {"grid": GRID, "presets": _presets(history.config["dim"],
+                                                                               history.config.get("parts", 0))}
         self._html = _page(_payload(history, variants, pack=self._register, server=server, **page_args)).encode("utf-8")
         try:
             self._server = ThreadingHTTPServer((host, port), self._handler())
@@ -61,9 +62,9 @@ class Explorer:
         """The configuration asked for: the first reading's, with the settings given changed."""
         config = dict(self.readings[0].config)
         for key, value in request.items():
-            if key not in config or (key == "dim" and value != config["dim"]):
+            if key not in config or (key in ("dim", "parts") and value != config[key]):
                 raise ValueError(f"cannot change {key!r}")
-            if key == "dim":
+            if key in ("dim", "parts"):
                 continue
             if key == "hard_write":
                 if not isinstance(value, bool):

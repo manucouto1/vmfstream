@@ -34,6 +34,23 @@ class NodeSummary:
     ended: float | None
 
 
+@dataclass(frozen=True)
+class PartSummary:
+    """One part of a node at a given time, recomputed from the record.
+
+    Attributes:
+        part: Identity of the part within its node.
+        mass: Forgotten mass of its items at that time.
+        centre: Unit centre of its items, forgotten, ``[d]``.
+        items: Positions in the stream of its items up to that time, oldest first.
+    """
+
+    part: int
+    mass: float
+    centre: np.ndarray
+    items: np.ndarray
+
+
 class History:
     """What a memory did with a stream, item by item.
 
@@ -53,6 +70,10 @@ class History:
         advantage: Log-probability of each candidate minus that of the new-story slot, in nats,
             ``[n, k]`` (``0`` for the slot itself).
         posterior: Posterior probability of each candidate, ``[n, k]``.
+        part: With ``Memory(parts=C)``, the part of its node each item went to, ``[n]``;
+            ``-1`` without parts.
+        merges: With parts, the merges of two parts, one row per merge, ``[m, 4]``: the item
+            whose writing made it, the node, the part absorbed and the part that kept its identity.
         config: Hyperparameters of the memory that read the stream.
     """
 
@@ -67,11 +88,13 @@ class History:
         self._share: list[float] = []
         self._points: list[np.ndarray] = []
         self._surprise: list[float] = []
+        self._part: list[int] = []
+        self._merges: list[tuple[int, int, int, int]] = []
         self.ended: dict[int, float] = {}
         self._frozen = False
 
     # Called by Memory while reading.
-    def _record(self, time, z, step, share, trace=None) -> None:
+    def _record(self, time, z, step, share, trace=None, part=-1, merge=None) -> None:
         if self._frozen:
             self._thaw()
         if self.traced:
@@ -82,6 +105,9 @@ class History:
         self._share.append(share)
         self._points.append(z.astype(np.float32))
         self._surprise.append(step.surprise)
+        if merge is not None:
+            self._merges.append((len(self._times) - 1, *merge))
+        self._part.append(part)
 
     def _end(self, idents, time) -> None:
         for i in np.atleast_1d(idents).tolist():
@@ -90,6 +116,7 @@ class History:
     def _thaw(self) -> None:
         self._times, self._node, self._born = list(self.times), list(self.node), list(self.born)
         self._share, self._points, self._surprise = list(self.share), list(self.points), list(self.surprise)
+        self._part, self._merges = list(self.part), [tuple(m) for m in self.merges.tolist()]
         if self.traced:
             self._trace = list(zip(self.candidates, self.advantage, self.posterior))
         self._frozen = False
@@ -101,6 +128,8 @@ class History:
         self.share = np.asarray(self._share, dtype=np.float64)
         self.points = np.stack(self._points) if self._points else np.zeros((0, self.config["dim"]), np.float32)
         self.surprise = np.asarray(self._surprise, dtype=np.float64)
+        self.part = np.asarray(self._part, dtype=np.int64)
+        self.merges = np.asarray(self._merges, dtype=np.int64).reshape(-1, 4)
         if self.traced:
             k = self.traced
             self.candidates = np.array([c for c, _, _ in self._trace], dtype=np.int64).reshape(-1, k)
@@ -227,6 +256,41 @@ class History:
         mass[gone], kappa[gone], centre[gone] = np.nan, np.nan, np.nan
         return mass, kappa, centre
 
+    def parts(self, node: int, time: float, min_mass: float = 0.0) -> list[PartSummary]:
+        """The parts of a node at a time, heaviest first, recomputed from the record (needs ``Memory(parts=C)``).
+
+        Each item of the node up to ``time`` belongs to the part it went to, or to the part that absorbed that one
+        in a later merge before ``time``. A part's mass and centre are the forgotten sums of its items, as the
+        memory keeps them: exact with hard write; with soft write, the slivers other items left in the node are
+        missing, as in :meth:`statistics`.
+        """
+        if not self.config.get("parts"):
+            raise ValueError("this history has no parts: read the stream with Memory(parts=C)")
+        idx = self.items(node, time)
+        if len(idx) == 0:
+            return []
+        owner = {}
+        for item, ident, absorbed, keeper in self.merges.tolist():
+            if ident == node and self.times[item] <= time:
+                owner[absorbed] = keeper
+
+        def root(p: int) -> int:
+            while p in owner:
+                p = owner[p]
+            return p
+
+        current = np.array([root(p) for p in self.part[idx].tolist()])
+        weight = self.share[idx] * np.exp((self.times[idx] - time) * math.log(2) / self.half_life)
+        out = []
+        for p in np.unique(current).tolist():
+            mine = current == p
+            mass = float(weight[mine].sum())
+            if mass < min_mass:
+                continue
+            s = weight[mine] @ self.points[idx[mine]].astype(np.float64)
+            out.append(PartSummary(p, mass, s / max(np.linalg.norm(s), 1e-12), idx[mine]))
+        return sorted(out, key=lambda q: -q.mass)
+
     # ---------------------------------------------------------------- retrieve
 
     def centre(self, node: int, until: float | None = None, half_life: float | None = None) -> np.ndarray:
@@ -304,7 +368,8 @@ class History:
         ended = np.array(sorted(self.ended.items()), dtype=np.float64).reshape(-1, 2)
         trace = dict(candidates=self.candidates, advantage=self.advantage, posterior=self.posterior) if self.traced else {}
         np.savez_compressed(path, config=np.array(repr(self.config)), times=self.times, node=self.node, born=self.born,
-                            share=self.share, points=self.points, surprise=self.surprise, ended=ended, **trace)
+                            share=self.share, points=self.points, surprise=self.surprise, ended=ended, part=self.part,
+                            merges=self.merges, **trace)
 
     @classmethod
     def load(cls, path: str | Path) -> "History":
@@ -316,6 +381,8 @@ class History:
         for name in ("times", "node", "born", "share", "points", "surprise"):
             setattr(history, name, data[name])
         history.ended = {int(i): float(t) for i, t in data["ended"]}
+        history.part = data["part"] if "part" in data else np.full(len(history.times), -1, dtype=np.int64)
+        history.merges = data["merges"] if "merges" in data else np.zeros((0, 4), dtype=np.int64)
         if "candidates" in data:
             history.traced = data["candidates"].shape[1]
             history.candidates, history.advantage, history.posterior = data["candidates"], data["advantage"], data["posterior"]
