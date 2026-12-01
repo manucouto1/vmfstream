@@ -80,6 +80,11 @@ a.n,a.i{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted)
 .body h4{font-size:.7rem;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:500;margin:14px 0 5px}
 .body .title{font-size:.95rem;font-weight:600;line-height:1.35;margin:4px 0 6px;display:flex;gap:7px;align-items:baseline}
 .facts{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:.8rem}.facts dt{color:var(--muted)}.facts dd{margin:0;font-family:var(--mono);font-size:.78rem}
+.back{display:block;margin:0 0 10px;font-size:.8rem;color:var(--blue);background:var(--blue-soft);border-color:transparent}
+.sbox{display:inline-flex}.sbox select{border-radius:7px 0 0 7px;border-right:0;padding:4px 6px;color:var(--muted)}.sbox input{border-radius:0 7px 7px 0}
+.stabs{position:sticky;top:-1px;z-index:1;display:flex;gap:0;background:var(--surface);border-bottom:1px solid var(--line);margin:0 0 6px;padding-top:1px}
+.stabs button{border:0;border-radius:0;background:none;padding:5px 12px;font-size:.8rem;color:var(--muted);border-bottom:2px solid transparent}
+.stabs button[aria-selected=true]{color:var(--fg);font-weight:600;border-bottom-color:var(--blue)}.sabout{font-size:.75rem}
 .list{margin:0;padding:0;list-style:none}.list li{padding:4px 0;border-bottom:1px solid var(--line)}.list li:last-child{border:0}
 .list .when{font-family:var(--mono);font-size:.7rem;color:var(--muted)}
 .spark{display:grid;grid-template-columns:1fr auto;align-items:end;gap:0 8px;margin:4px 0}.spark svg{grid-column:1 / 3;width:100%;height:42px;display:block}
@@ -93,7 +98,7 @@ table.cand th{font-weight:500;color:var(--muted);font-size:.7rem}table.cand .num
 @media (max-width:900px){
   html,body{height:auto}
   .app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 62vh 112px auto auto;grid-template-areas:"bar" "read" "stage" "time" "insp" "mem"}
-  .insp,.mem{max-height:80vh}.read .stat{white-space:normal;margin-left:0}.bar input[type=search]{width:100%;flex:1 1 100%}
+  .insp,.mem{max-height:80vh}.read .stat{white-space:normal;margin-left:0}.bar input[type=search]{width:100%;flex:1 1 auto}.sbox{flex:1 1 100%}
 }
 </style>
 </head>
@@ -107,7 +112,7 @@ table.cand th{font-weight:500;color:var(--muted);font-size:.7rem}table.cand .num
     <select id="speed" aria-label="Speed"><option value="1" selected>1 day per step</option><option value="3">3 days per step</option><option value="7">1 week per step</option><option value="30">1 month per step</option></select>
     <label title="While playing, turn the camera to where the memory is writing"><input type="checkbox" id="follow" checked> Follow</label>
     <label><input type="checkbox" id="rotate"> Rotate</label>
-    <input type="search" id="search" placeholder="Search the items…" aria-label="Search the items">
+    <span class="sbox"><select id="smode" aria-label="Search by" title="word: the items that contain it · meaning: the items and nodes closest in meaning to those"><option value="word">word</option><option value="meaning">meaning</option></select><input type="search" id="search" placeholder="Search the items…" aria-label="Search the items"></span>
   </header>
   <section class="read" id="read" aria-label="The reading shown: hyperparameters of the memory"></section>
   <section class="panel mem" aria-label="The memory on this day">
@@ -216,7 +221,7 @@ self.onmessage = (e) => { const m = e.data;
 
   // ------------------------------------------------------------------ the reading shown
   let R = null, CFG, HALF, NODE, W, SURP, KAP, DRIFT, ND, K, BORN, ENDED, TOP, CAND, KC;
-  let count, ITEMS, BDAY, LDAY, MOFF, MASS, TOTAL, TOPMASS, ROWS, PM, MGOFF, MGIDX;
+  let count, ITEMS, BDAY, LDAY, MOFF, MASS, PEAK, ROWS, PM, MGOFF, MGIDX;
   const itemsOf = k => ITEMS.subarray(count[k], count[k + 1]);
   function useReading(r, s){
     R = r; CFG = r.config; HALF = CFG.half_life; NODE = r.node; W = r.share; SURP = r.surprise; CAND = r.cand; KC = CAND ? CAND.k : 0;
@@ -236,13 +241,13 @@ self.onmessage = (e) => { const m = e.data;
       BDAY[k] = Math.floor(BORN[k]/24) - day0; let l = DAYS - 1; while (l >= BDAY[k] && NOW[l] >= ENDED[k]) l--; LDAY[k] = l;
       MOFF[k + 1] = MOFF[k] + Math.max(0, l - BDAY[k] + 1);
     }
-    MASS = new Float32Array(MOFF[K]); TOTAL = new Float32Array(DAYS); TOPMASS = PAL.map(() => new Float32Array(DAYS)); ROWS = new Int16Array(DAYS);
+    MASS = new Float32Array(MOFF[K]); PEAK = new Float32Array(K); ROWS = new Int16Array(DAYS);
     for (let k = 0; k < K; k++){
       const its = itemsOf(k); let m = 0, p = 0, prev = null;
       for (let d = BDAY[k]; d <= LDAY[k]; d++){
         const now = NOW[d]; if (prev != null) m *= Math.pow(2, -(now - prev)/HALF);
         while (p < its.length && T[its[p]] <= now){ m += W[its[p]]*Math.pow(2, -(now - T[its[p]])/HALF); p++; }
-        prev = now; MASS[MOFF[k] + d - BDAY[k]] = m; TOTAL[d] += m; ROWS[d]++; if (TOP[k] >= 0) TOPMASS[TOP[k]][d] = m;
+        prev = now; MASS[MOFF[k] + d - BDAY[k]] = m; if (m > PEAK[k]) PEAK[k] = m; ROWS[d]++;
       }
     }
   }
@@ -483,10 +488,10 @@ self.onmessage = (e) => { const m = e.data;
   function refreshSphere(){
     const st = sphereState(day); lastState = st; caps = st.caps; paintSphere();
     const bg = new THREE.Color(css('--sphere')), hit = new THREE.Color(css('--hit')), c = new THREE.Color(), dark = isDark();
-    const selNode = sel && sel.kind === 'node' ? sel.id : sel && sel.kind === 'item' ? NODE[sel.id] : -1;
+    const selNode = sel && sel.kind === 'node' ? sel.id : sel && sel.kind === 'item' ? NODE[sel.id] : -1, nodeSel = sel && sel.kind === 'node';
     for (let i = st.first; i < st.last; i++){
       let a = 0.3 + 0.7*weight(i, st.now)/Math.max(W[i], 1e-9);
-      if (matches){ if (matches.has(i)){ c.copy(hit); pointCol[3*i] = c.r; pointCol[3*i+1] = c.g; pointCol[3*i+2] = c.b; continue; } a *= 0.25; }
+      if (matches){ if (matches.has(i)){ c.copy(hit); pointCol[3*i] = c.r; pointCol[3*i+1] = c.g; pointCol[3*i+2] = c.b; continue; } if (!(nodeSel && NODE[i] === selNode)) a *= 0.25; }
       else if (selNode >= 0 && NODE[i] !== selNode) a *= 0.2;
       c.copy(bg).lerp(new THREE.Color(colorOf(NODE[i])), a).multiplyScalar(dark ? 1.12 : 0.82); pointCol[3*i] = c.r; pointCol[3*i+1] = c.g; pointCol[3*i+2] = c.b;
     }
@@ -494,10 +499,10 @@ self.onmessage = (e) => { const m = e.data;
     points.geometry.attributes.position.needsUpdate = true; points.geometry.computeBoundingSphere();
     points.geometry.setDrawRange(st.first, st.last - st.first); points.geometry.attributes.color.needsUpdate = true;
     let h = 0; const selCap = selNode >= 0 ? caps.find(s => s.k === selNode) : null, byPart = selCap && showParts(selCap);
-    const plain = new THREE.Color(matches ? css('--hit') : selNode >= 0 ? colorOf(selNode) : '#ffffff'), shades = byPart ? selCap.parts.map(a => shadeOf(selNode, a.rank)) : null;
-    for (let i = st.first; i < st.last; i++){ if (matches ? matches.has(i) : NODE[i] === selNode){
+    const plain = new THREE.Color(selNode >= 0 ? colorOf(selNode) : '#ffffff'), shades = byPart ? selCap.parts.map(a => shadeOf(selNode, a.rank)) : null;
+    for (let i = st.first; i < st.last; i++){ const isHit = matches && matches.has(i); if (nodeSel ? NODE[i] === selNode : matches ? isHit : NODE[i] === selNode){
       const lr = LIFTED[i] + 0.002; hpos[3*h] = POS[3*i]*lr; hpos[3*h+1] = POS[3*i+1]*lr; hpos[3*h+2] = POS[3*i+2]*lr;
-      const a = byPart ? PART_OF.get(i) : null, col = a ? shades[a.rank] : plain; hcol[3*h] = col.r; hcol[3*h+1] = col.g; hcol[3*h+2] = col.b; h++; } }
+      const a = byPart ? PART_OF.get(i) : null, col = isHit ? hit : a ? shades[a.rank] : plain; hcol[3*h] = col.r; hcol[3*h+1] = col.g; hcol[3*h+2] = col.b; h++; } }
     hgeo.setDrawRange(0, h); hgeo.attributes.position.needsUpdate = true; hgeo.attributes.color.needsUpdate = true; hgeo.computeBoundingSphere(); hpoints.visible = h > 0;
     if (sel && sel.kind === 'item' && sel.id >= st.first && sel.id < st.last){ const i = sel.id, lr = LIFTED[i] + 0.006; mark.position.set(POS[3*i]*lr, POS[3*i+1]*lr, POS[3*i+2]*lr); mark.lookAt(0, 0, 0); mark.material.color.set(css('--fg')); mark.visible = true; }
     else mark.visible = false;
@@ -568,20 +573,20 @@ self.onmessage = (e) => { const m = e.data;
     const ctx = tl.getContext('2d', {willReadFrequently:true}), L = 8, R = w - 8, top = 20, bot = h - 18, x = d => L + (d + 0.5)/DAYS*(R - L);
     if (rebuild || !base){
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-      let max = 0; for (let d = 0; d < DAYS; d++) max = Math.max(max, TOTAL[d]); const y = m => bot - m/max*(bot - top); geo = {max, top, bot};
+      let max = 0; for (let k = 0; k < K; k++) max = Math.max(max, PEAK[k]); const y = m => bot - m/max*(bot - top); geo = {max, top, bot};
       const cols = Math.max(2, Math.round(R - L)); const at = c => Math.min(DAYS - 1, Math.floor(c/cols*DAYS));
-      // others, then the largest nodes stacked on them
-      const stack = new Float32Array(cols + 1);
-      ctx.fillStyle = css('--other'); ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.moveTo(L, bot);
-      for (let c = 0; c <= cols; c++){ const d = at(c); let o = TOTAL[d]; for (let r = 0; r < PAL.length; r++) o -= TOPMASS[r][d]; stack[c] = Math.max(0, o); ctx.lineTo(L + c/cols*(R - L), y(stack[c])); }
-      ctx.lineTo(R, bot); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
-      for (let r = 0; r < PAL.length; r++){
-        ctx.fillStyle = PAL[r]; ctx.beginPath(); ctx.moveTo(L, y(stack[0]));
-        const upper = []; for (let c = 0; c <= cols; c++){ upper.push(stack[c] + TOPMASS[r][at(c)]); }
-        for (let c = 0; c <= cols; c++) ctx.lineTo(L + c/cols*(R - L), y(upper[c]));
-        for (let c = cols; c >= 0; c--) ctx.lineTo(L + c/cols*(R - L), y(stack[c]));
-        ctx.closePath(); ctx.fill(); for (let c = 0; c <= cols; c++) stack[c] = upper[c];
+      // Every node its own area, from the base line: the largest behind, the smaller in front of them, so each story
+      // keeps its own shape and the small ones stay visible over the large.
+      const edge = css('--surface');
+      for (const k of bandOrder()){
+        const c0 = Math.max(0, Math.round((BDAY[k] + 0.5)/DAYS*cols) - 1), c1 = Math.min(cols, Math.round((LDAY[k] + 0.5)/DAYS*cols) + 1); if (c1 <= c0 || PEAK[k] <= 0) continue;
+        const big = TOP[k] >= 0; ctx.fillStyle = colorOf(k); ctx.globalAlpha = big ? 0.92 : 0.85; ctx.beginPath(); ctx.moveTo(L + c0/cols*(R - L), bot);
+        for (let c = c0; c <= c1; c++) ctx.lineTo(L + c/cols*(R - L), y(massOn(k, at(c))));
+        ctx.lineTo(L + c1/cols*(R - L), bot); ctx.closePath(); ctx.fill();
+        if (PEAK[k]/max*(bot - top) > 3){ ctx.globalAlpha = 0.7; ctx.strokeStyle = edge; ctx.lineWidth = 0.7; ctx.beginPath();
+          for (let c = c0; c <= c1; c++) c === c0 ? ctx.moveTo(L + c/cols*(R - L), y(massOn(k, at(c)))) : ctx.lineTo(L + c/cols*(R - L), y(massOn(k, at(c)))); ctx.stroke(); }
       }
+      ctx.globalAlpha = 1;
       const selNode = sel && sel.kind === 'node' ? sel.id : sel && sel.kind === 'item' ? NODE[sel.id] : -1;
       if (selNode >= 0){
         ctx.strokeStyle = css('--fg'); ctx.lineWidth = 1.6; ctx.beginPath();
@@ -604,7 +609,7 @@ self.onmessage = (e) => { const m = e.data;
       } else { for (let d = 0; d < DAYS; d += Math.ceil(DAYS/10)){ ctx.fillRect(x(d), bot, 1, 4); ctx.fillText('day ' + d, x(d) + 3, h - 5); } }
       if (w > 760){ ctx.textAlign = 'right';
         if (HITS){ ctx.fillStyle = css('--hit'); ctx.fillText('items containing “' + (query.length > 24 ? query.slice(0, 23) + '…' : query) + '” still in memory (own scale)', R, 12); ctx.fillStyle = css('--muted'); }
-        else ctx.fillText('mass in memory: the largest nodes in colour, the rest in grey', R, 12);
+        else ctx.fillText('mass in memory of each node: the largest behind, the smaller in front · click one', R, 12);
         ctx.textAlign = 'left'; }
       base = ctx.getImageData(0, 0, tl.width, tl.height);
     } else { ctx.putImageData(base, 0, 0); }
@@ -614,10 +619,16 @@ self.onmessage = (e) => { const m = e.data;
     ctx.clearRect(lx - 3, 1, tw + 6, 14); ctx.fillText(label, lx, 12);
   }
   function dayFromX(clientX){ const r = tbox.getBoundingClientRect(); return Math.max(0, Math.min(DAYS - 1, Math.floor((clientX - r.left - 8)/(r.width - 16)*DAYS))); }
+  // The order of the areas on the timeline, back to front: by the peak mass of each node, largest first.
+  let ORDER = null, orderOf = null;
+  function bandOrder(){
+    if (orderOf !== ND){ ORDER = Array.from({length:K}, (_, k) => k).sort((a, b) => PEAK[b] - PEAK[a]); orderOf = ND; }
+    return ORDER;
+  }
+  // The node under the pointer: the front-most whose area covers that height on that day.
   function bandAt(d, clientY){
     if (!geo) return -1; const r = tbox.getBoundingClientRect(), m = (geo.bot - (clientY - r.top))/(geo.bot - geo.top)*geo.max; if (m < 0) return -1;
-    let acc = TOTAL[d]; for (let j = 0; j < PAL.length; j++) acc -= TOPMASS[j][d]; acc = Math.max(0, acc); if (m < acc) return -1;
-    for (let j = 0; j < PAL.length; j++){ acc += TOPMASS[j][d]; if (m < acc){ for (let k = 0; k < K; k++) if (TOP[k] === j) return k; } }
+    const o = bandOrder(); for (let j = o.length - 1; j >= 0; j--) if (massOn(o[j], d) > m) return o[j];
     return -1;
   }
   let dragging = false, start = null;
@@ -747,14 +758,69 @@ self.onmessage = (e) => { const m = e.data;
     } else html += '<p class="muted">This reading was made without <span class="mono">candidates</span>, so the options of each read were not recorded' + (READINGS.some(r => r.cand) ? '; the presets have them.' : '.') + '</p>';
     $('insp').innerHTML = html;
   }
+  // Search, two ways. By word: the items whose text contains it. By meaning: the page cannot embed a query (the
+  // encoder is not in it), so the items that contain the word stand in for it: their average direction in the
+  // memory's own space (the stored points) is the query, and items and nodes are ranked by cosine to it. Items close
+  // in meaning need not contain the word.
+  let textHits = null, searchMode = 'word', semantic = null, INV = null, centres = null;
+  function unitNorms(){
+    if (!INV){ const d = DATA.dim; INV = new Float32Array(N); for (let i = 0; i < N; i++){ let s = 0; const o = i*d; for (let j = 0; j < d; j++) s += Q[o + j]*Q[o + j]; INV[i] = 1/Math.sqrt(s || 1); } }
+    return INV;
+  }
+  function nodeCentres(){ // each node's direction: the sum of its items' unit points, weighted by their shares
+    if (centres && centres.nd === ND) return centres.c;
+    const d = DATA.dim, inv = unitNorms(), c = new Float32Array(K*d);
+    for (let i = 0; i < N; i++){ const o = i*d, b = NODE[i]*d, w = inv[i]*W[i]; for (let j = 0; j < d; j++) c[b + j] += w*Q[o + j]; }
+    for (let k = 0; k < K; k++){ let s = 0; for (let j = 0; j < d; j++) s += c[k*d + j]*c[k*d + j]; s = 1/Math.sqrt(s || 1); for (let j = 0; j < d; j++) c[k*d + j] *= s; }
+    centres = {nd:ND, c}; return c;
+  }
+  function meaning(){
+    if (semantic && semantic.nd === ND) return semantic;
+    const d = DATA.dim, inv = unitNorms(), q = new Float64Array(d);
+    for (const i of textHits){ const o = i*d; for (let j = 0; j < d; j++) q[j] += inv[i]*Q[o + j]; }
+    let s = 0; for (let j = 0; j < d; j++) s += q[j]*q[j]; s = 1/Math.sqrt(s || 1); for (let j = 0; j < d; j++) q[j] *= s;
+    const score = new Float32Array(N); for (let i = 0; i < N; i++){ const o = i*d; let v = 0; for (let j = 0; j < d; j++) v += q[j]*Q[o + j]; score[i] = v*inv[i]; }
+    const C = nodeCentres(), nscore = new Float32Array(K); for (let k = 0; k < K; k++){ let v = 0; for (let j = 0; j < d; j++) v += q[j]*C[k*d + j]; nscore[k] = v; }
+    const order = Array.from({length:N}, (_, i) => i).sort((a, b) => score[b] - score[a]);
+    const count = Math.min(2000, Math.max(50, textHits.size)); // as many as contain the word, so the two compare
+    semantic = {nd:ND, score, nscore, order, top:new Set(order.slice(0, count)), count}; return semantic;
+  }
+  function applySearch(jump){
+    matches = !textHits || !textHits.size ? textHits : searchMode === 'word' ? textHits : meaning().top;
+    hitSeries(); if (HITS && jump){ stop(); day = hitPeak; }
+    refresh(); drawTimeline(true);
+    if (matches && matches.size && lastState){ let x = 0, y = 0, z = 0; for (let i = lastState.first; i < lastState.last; i++) if (matches.has(i)){ x += POS[3*i]; y += POS[3*i+1]; z += POS[3*i+2]; } focus(x, y, z); }
+  }
+  const pct = v => (100*v).toFixed(0);
+  let searchTab = 'nodes';
   function showSearch(){
     $('insp-h').textContent = 'Search';
-    const list = [...matches].sort((a, b) => a - b), shown = list.slice(0, 150);
-    let html = '<p class="muted">' + list.length + ' items contain “' + esc(query) + '”' + (list.length > 150 ? '; the first 150:' : '.') + (HITS ? ' They are highlighted on the sphere when they are in memory. The line on the timeline is the weight they keep in memory, each fading with the half-life; the search opened on its peak, ' + esc(fmtDate(hitPeak)) + '.' : '') + '</p><ul class="list">';
-    html += shown.map(i => '<li>' + itemLink(i) + '<div class="when">' + esc(fmtDate(DAY[i])) + ' · ' + nodeLink(NODE[i]) + '</div></li>').join('') + '</ul>';
-    $('insp').innerHTML = html;
+    const n = textHits ? textHits.size : 0;
+    if (!n){ $('insp').innerHTML = '<p class="muted">No item contains “' + esc(query) + '”.</p>'; return; }
+    const per = new Map(); for (const i of textHits) per.set(NODE[i], (per.get(NODE[i]) || 0) + 1);
+    let nodes, items, about;
+    if (searchMode === 'word'){
+      nodes = [...per.keys()].sort((a, b) => per.get(b) - per.get(a) || a - b);
+      items = [...textHits].sort((a, b) => a - b);
+      about = n + ' items contain “' + esc(query) + '”. Nodes: those with most of them.';
+    } else {
+      const S = meaning(); let without = 0; for (const i of S.top) if (!textHits.has(i)) without++;
+      nodes = []; for (let k = 0; k < K; k++) if (ND.size[k] >= 3) nodes.push(k); nodes.sort((a, b) => S.nscore[b] - S.nscore[a]); nodes = nodes.slice(0, 40);
+      items = S.order.slice(0, S.count);
+      about = 'The ' + S.count + ' items closest in meaning to those that contain “' + esc(query) + '” (cosine to their average direction in the memory\'s own space); ' + without + ' do not contain the word.';
+    }
+    const shown = items.slice(0, 150), S = searchMode === 'meaning' ? meaning() : null;
+    let html = '<div class="stabs" role="tablist"><button role="tab" data-stab="nodes" aria-selected="' + (searchTab === 'nodes') + '">Nodes · ' + (S ? 'top ' : '') + nodes.length + '</button><button role="tab" data-stab="items" aria-selected="' + (searchTab === 'items') + '">Items · ' + items.length + '</button></div>';
+    html += '<p class="muted sabout">' + about + ' Highlighted on the sphere while in memory' + (HITS ? '; the line on the timeline is the weight they keep, and the search opened on its peak, ' + esc(fmtDate(hitPeak)) : '') + '.</p><ul class="list">';
+    if (searchTab === 'nodes') html += nodes.slice(0, 150).map(k => '<li>' + nodeLink(k, true) + '<div class="when">' + (S ? 'similarity ' + S.nscore[k].toFixed(2) + ' · ' + ND.size[k] + ' items, ' + (per.get(k) || 0) + ' with the word' : per.get(k) + ' of its ' + ND.size[k] + ' items (' + pct(per.get(k)/ND.size[k]) + ' %)') + '</div></li>').join('') + (nodes.length > 150 ? '<li class="muted">… and ' + (nodes.length - 150) + ' more</li>' : '');
+    else html += shown.map(i => '<li>' + itemLink(i) + '<div class="when">' + (S ? S.score[i].toFixed(2) + ' · ' : '') + esc(fmtDate(DAY[i])) + ' · ' + nodeLink(NODE[i]) + (S && !textHits.has(i) ? ' <span class="badge b-new">no word</span>' : '') + '</div></li>').join('')
+      + (items.length > shown.length ? '<li class="muted">… and ' + (items.length - shown.length) + ' more</li>' : '');
+    $('insp').innerHTML = html + '</ul>';
   }
-  function refreshInspector(){ if (!sel) (matches ? showSearch() : showHelp()); else if (sel.kind === 'node') showNode(sel.id); else showItem(sel.id); }
+  function refreshInspector(){
+    if (!sel) (textHits ? showSearch() : showHelp()); else if (sel.kind === 'node') showNode(sel.id); else showItem(sel.id);
+    if (sel && textHits) $('insp').insertAdjacentHTML('afterbegin', '<button type="button" class="back" data-back>← back to the search for “' + esc(query) + '”</button>');
+  }
 
 
   // -------------------------------------------------------------- the reading bar
@@ -858,6 +924,8 @@ self.onmessage = (e) => { const m = e.data;
     else if (s && s.kind === 'node'){ const c = caps.find(c => c.k === s.id); if (c) focus(...c.mu); else { const its = itemsOf(s.id); let x = 0, y = 0, z = 0; for (const i of its){ x += POS[3*i]; y += POS[3*i+1]; z += POS[3*i+2]; } focus(x, y, z); } }
   }
   document.addEventListener('click', e => {
+    const b = e.target.closest('[data-back],[data-stab]');
+    if (b){ if (b.dataset.stab){ searchTab = b.dataset.stab; showSearch(); $('insp').scrollTop = 0; } else select(null); return; }
     const a = e.target.closest('[data-node],[data-item],[data-day]'); if (!a) return;
     if (a.dataset.day != null){ setDay(+a.dataset.day); return; }
     if (a.dataset.item != null){ const i = +a.dataset.item; if (DAY[i] > day || weight(i, NOW[day]) < EPS_W) day = DAY[i]; select({kind:'item', id:i}); return; }
@@ -922,10 +990,9 @@ self.onmessage = (e) => { const m = e.data;
   let lower = null, timer = null;
   $('search').addEventListener('input', e => { clearTimeout(timer); timer = setTimeout(() => {
     query = e.target.value.trim();
-    if (query.length < 3 || !TEXT){ matches = null; } else { if (!lower) lower = TEXT.map(s => s.toLowerCase()); const q = query.toLowerCase(); matches = new Set(); for (let i = 0; i < N; i++) if (lower[i].includes(q)) matches.add(i); }
-    sel = null; hitSeries(); if (HITS){ stop(); day = hitPeak; }
-    refresh(); drawTimeline(true);
-    if (matches && lastState){ let x = 0, y = 0, z = 0; for (let i = lastState.first; i < lastState.last; i++) if (matches.has(i)){ x += POS[3*i]; y += POS[3*i+1]; z += POS[3*i+2]; } focus(x, y, z); } }, 220); });
+    if (query.length < 3 || !TEXT){ textHits = null; } else { if (!lower) lower = TEXT.map(s => s.toLowerCase()); const q = query.toLowerCase(); textHits = new Set(); for (let i = 0; i < N; i++) if (lower[i].includes(q)) textHits.add(i); }
+    semantic = null; sel = null; applySearch(true); }, 220); });
+  $('smode').addEventListener('change', e => { searchMode = e.target.value; if (textHits){ sel = null; applySearch(true); } });
   function retheme(){ refresh(); drawTimeline(true); }
   const mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', retheme);
   new MutationObserver(retheme).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
