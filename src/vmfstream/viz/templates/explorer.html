@@ -607,10 +607,9 @@ self.onmessage = (e) => { const m = e.data;
         for (let yr = y0; yr <= y1; yr++){ const d = Math.round(Date.UTC(yr, 0, 1)/86400000 - DATA.start/86400 - day0); if (d < 0 || d >= DAYS) continue;
           ctx.fillRect(x(d), bot, 1, 4); ctx.fillText(String(yr), x(d) + 3, h - 5); }
       } else { for (let d = 0; d < DAYS; d += Math.ceil(DAYS/10)){ ctx.fillRect(x(d), bot, 1, 4); ctx.fillText('day ' + d, x(d) + 3, h - 5); } }
-      if (w > 760){ ctx.textAlign = 'right';
-        if (HITS){ ctx.fillStyle = css('--hit'); ctx.fillText('items containing “' + (query.length > 24 ? query.slice(0, 23) + '…' : query) + '” still in memory (own scale)', R, 12); ctx.fillStyle = css('--muted'); }
-        else ctx.fillText('mass in memory of each node: the largest behind, the smaller in front · click one', R, 12);
-        ctx.textAlign = 'left'; }
+      if (w > 760){ // on the left, away from the date of the cursor when it is on the recent end
+        if (HITS){ ctx.fillStyle = css('--hit'); ctx.fillText((searchMode === 'word' ? 'items containing “' : 'items close in meaning to “') + (query.length > 24 ? query.slice(0, 23) + '…' : query) + '” still in memory (own scale)', L, 12); ctx.fillStyle = css('--muted'); }
+        else ctx.fillText('mass in memory of each node: the largest behind, the smaller in front · click one', L, 12); }
       base = ctx.getImageData(0, 0, tl.width, tl.height);
     } else { ctx.putImageData(base, 0, 0); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

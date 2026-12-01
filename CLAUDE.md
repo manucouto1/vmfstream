@@ -1,7 +1,7 @@
 # vmfstream
 
 The library extracted from the research repository `engrama` (`/mnt/cluster/projects/engrama`): the vMF memory, its
-projection, history, metrics, encoder and viewers. Private repository `manucouto1/vmfstream`; author Manuel Couto
+projection, history, metrics, encoder and viewers. Public repository `manucouto1/vmfstream` (since 2026-12-01); author Manuel Couto
 Pintos only; Apache-2.0 (`LICENSE`, `NOTICE`, `CITATION.cff`).
 
 ## Branches and releases

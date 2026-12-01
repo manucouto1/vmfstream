@@ -26,7 +26,7 @@ export default defineConfig({
         {
           label: 'Guides',
           items: [
-            'guides/reading-a-stream', 'guides/retrieval', 'guides/timelines', 'guides/explorer',
+            'guides/reading-a-stream', 'guides/retrieval', 'guides/timelines', 'guides/parts', 'guides/explorer',
             { label: 'Open the explorer ↗', link: '/explorer/' }, 'guides/evaluation',
           ],
         },

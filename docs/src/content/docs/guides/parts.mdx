@@ -1,0 +1,52 @@
+---
+title: Parts and words
+description: The facets inside a node, kept as sums without changing any assignment, and the words that tell nodes and parts apart.
+---
+
+import Cell from '../../../components/Cell.astro';
+
+A node follows a story as it moves, so after some weeks it holds several facets of it. With `Memory(parts=C)` each node also keeps up to `C` parts, each a sum like the node itself, that separate those facets. The outputs on this page come from the Portal stream ([Example data](../../getting-started/quickstart/#example-data)).
+
+## Parts change no assignment
+
+Each item enters its node as a part of its own. When a node holds more than `C` parts, the two whose merge loses least resultant length, $\lVert S_a\rVert + \lVert S_b\rVert - \lVert S_a + S_b\rVert$, become one: the heavier keeps its identity. Only the node that takes the largest share of an item can open or merge parts; the slivers of the soft write go to the part of each other node that loses least by them. A node is always the exact sum of its parts.
+
+The read never looks at the parts, so the memory assigns every item as it would without them:
+
+<Cell page="parts" name="read" />
+
+The history records each item's part and every merge, so the parts of a node can be recomputed at any past time, like its mass and centre ([Timelines](../timelines/)).
+
+## The parts of a node on a day
+
+The node that followed the invasion of Ukraine, on 3 March 2022, a week in, found through one of its items:
+
+<Cell page="parts" name="node-parts" />
+
+`History.parts` returns them heaviest first, each with its forgotten mass, its centre and its items. Part identities count within the node, so the numbers say only how many parts it has opened and merged.
+
+## Words
+
+`vmfstream.words.top_words` describes groups of texts by class-based TF-IDF (c-TF-IDF; Grootendorst, 2022), as the paper does: each group is one document, and a word weighs its share of the group's words times $\log(1 + A/f)$, with $A$ the mean number of words per group and $f$ the word's frequency over all groups. Words frequent in one group and rare in the others rise. Here each item weighs what the memory still keeps of it, and the parts are compared with each other, so the words say what each part has that its siblings lack. Next to them, the item closest to each part's centre:
+
+<Cell page="parts" name="part-words" />
+
+The fighting, the diplomacy around NATO and Belarus, the protests against the war, the closed Moscow exchange, Russian companies near default, the fire at the Zaporizhzhia plant: one story, which the memory read as one node, in parts that a reader would separate. The smallest parts, with three items each, have words that only make sense next to their items.
+
+The same function compares the nodes in memory on that day, which is how the explorer labels them:
+
+<Cell page="parts" name="node-words" />
+
+The tokens are lowercase runs of two or more letters without stop words (scikit-learn's English list, without the words that carry news content in it, such as *fire*, *bill* or *interest*, and with the reporting verbs *said*, *says*, *say* and *according*).
+
+## Parts in the state
+
+`Memory.node_parts` gives the parts the memory holds now, for a node in memory: here the heaviest node at the end of the stream.
+
+<Cell page="parts" name="state" />
+
+Parts cost `C` sums per node: with 256 rows of 256 dimensions and `C = 6`, about 1.6 MB more in float32. They are saved and loaded with the memory and the history.
+
+## In the explorer
+
+The [explorer](../explorer/) reads with `parts=6`. Scroll into the sphere: the nodes show their words and, closer, their parts, each in a shade of the node's colour; the inspector lists the parts of a node on the chosen day with their words, mass and central item. There the words and centres are computed on the page from the record, so they can differ slightly from those above, computed with the memory's own points.

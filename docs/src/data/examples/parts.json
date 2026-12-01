@@ -1,0 +1,32 @@
+{
+ "read": {
+  "code": "memory = Memory(parts=6).fit_projection(reference)\nhistory = memory.read(embeddings, hours)\nflat = Memory().fit_projection(reference).read(embeddings, hours)\nprint(\"same nodes as Memory():\", np.array_equal(history.node, flat.node))\nprint(\"merges of parts recorded:\", len(history.merges))",
+  "output": "same nodes as Memory(): True\nmerges of parts recorded: 18588",
+  "files": [],
+  "seconds": 162.55
+ },
+ "node-parts": {
+  "code": "time = hours_at(\"2022-03-04\")  # the end of 3 March 2022\nitem = next(i for i, text in enumerate(texts) if \"has begun a ground offensive in the Kherson\" in text)\nnode = int(history.node[item])\nparts = history.parts(node, time)\nfor p in parts:\n    print(f\"part {p.part:3d}  mass {p.mass:5.2f}  {len(p.items):3d} items\")",
+  "output": "part  34  mass 14.23   72 items\npart  27  mass 12.51   53 items\npart  26  mass  7.55   56 items\npart  41  mass  6.12   13 items\npart  45  mass  2.94    3 items\npart  43  mass  2.34    3 items",
+  "files": [],
+  "seconds": 0.13
+ },
+ "part-words": {
+  "code": "from vmfstream.words import top_words\n\nwords = top_words([[texts[i] for i in p.items] for p in parts], count=3,\n                  weights=[weights(history, p.items, time) for p in parts])\nfor p, w in zip(parts, words):\n    central = p.items[np.argmax(history.points[p.items] @ p.centre)]\n    print(f\"{' · '.join(w):<34} {texts[central][:70]}…\")",
+  "output": "forces · ukrainian · russian       Russian Ground Forces say that they have captured the Black Sea port o…\nukraine · nato · russia            Belarus confirms that it has revoked its status as a non-nuclear state…\ncriminal · anti · war              Anti-war protesters gather at Russian embassies in many countries to o…\nrussian · space · exchange         The Moscow Stock Exchange will extend its closure until at least March…\ndie · default · equivalent         Yandex, the Russian equivalent of Google, announces that it might be h…\nfire · troops · near               The Zaporizhzhia Nuclear Power Plant in Enerhodar catches fire followi…",
+  "files": [],
+  "seconds": 0.01
+ },
+ "node-words": {
+  "code": "alive = history.active(time)\nnodes = sorted(alive, key=alive.get, reverse=True)\ngroups = [history.items(k, time) for k in nodes]\nwords = top_words([[texts[i] for i in g] for g in groups], count=3, weights=[weights(history, g, time) for g in groups])\nfor k, w in list(zip(nodes, words))[:6]:\n    print(f\"mass {alive[k]:5.1f}  {' · '.join(w)}\")",
+  "output": "mass  45.7  russian · ukrainian · forces\nmass  11.5  union · russia · yacht\nmass   8.7  air · oblast · missile\nmass   6.5  talks · round · peace\nmass   4.7  cases · record · past\nmass   4.4  people · students · university",
+  "files": [],
+  "seconds": 0.05
+ },
+ "state": {
+  "code": "largest = int(memory.nodes().ident[memory.nodes().mass.argmax()])\nfor p in memory.node_parts(largest):\n    print(f\"part {p.part:4d}  mass {p.mass:5.2f}  centre {p.centre.shape}\")",
+  "output": "part   63  mass  3.27  centre (256,)\npart   22  mass  3.21  centre (256,)\npart   57  mass  3.16  centre (256,)\npart   46  mass  2.93  centre (256,)\npart   52  mass  2.37  centre (256,)\npart   64  mass  1.00  centre (256,)",
+  "files": [],
+  "seconds": 0.0
+ }
+}

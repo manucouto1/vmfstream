@@ -10,8 +10,8 @@ inspect, save, and resume at any point.
 ![The memory explorer on 3 March 2022: nine years of the Wikipedia Current Events Portal, read by vmfstream](docs/public/explorer/preview.png)
 
 *The memory explorer: nine years of the Wikipedia Current Events Portal, day by day. The sphere holds the items the
-memory still remembers, coloured by story; the timeline, the mass of each story; the table, the memory's rows on
-the chosen day; the inspector, any story or item.*
+memory still remembers, coloured by story, with each story's mass as relief and its words as a label; the timeline,
+the mass of each story; the table, the memory's rows on the chosen day; the inspector, any story or item.*
 
 ## What it does
 
@@ -20,7 +20,8 @@ the chosen day; the inspector, any story or item.*
 - **Nothing trained while reading.** A story is three additive statistics. Adding an item is a sum, forgetting is a
   product; the only fitted part is a principal-component projection, computed once on another sample.
 - **Tools around the memory.** Retrieve the stories of a theme at a given time, follow a story's centre as it
-  drifts, pick exemplars, score against labels, and explore a whole stream in the browser.
+  drifts, keep the parts of each story (`Memory(parts=6)`, without changing any assignment), describe stories and
+  parts with their words, pick exemplars, score against labels, and explore a whole stream in the browser.
 
 ## Results
 
