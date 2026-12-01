@@ -96,8 +96,8 @@ the new reading when it is done. `explorer_html` writes the same page as a singl
 
 ## Documentation
 
-The sources are in `docs/` (Starlight): concepts, guides with real outputs, and the API reference. The built site is
-in the branch `doc` (`scripts/publish_docs.sh`); open it through a web server (`python3 -m http.server`).
+**https://manucouto1.github.io/vmfstream/**: concepts, guides with real outputs, the API reference and the memory
+explorer. The sources are in `docs/` (Starlight); the built site is in the branch `doc` (`scripts/publish_docs.sh`).
 
 ## Author
 
