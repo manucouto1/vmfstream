@@ -22,6 +22,29 @@ the chosen day; the inspector, any story or item.*
 - **Tools around the memory.** Retrieve the stories of a theme at a given time, follow a story's centre as it
   drifts, pick exemplars, score against labels, and explore a whole stream in the browser.
 
+## Results
+
+On the standard benchmark of online story discovery (News14, WCEP18, WCEP19), scored on sliding seven-day windows as
+in SCStory's evaluation code, one run per test set with the configuration chosen on a development stream. Each cell
+is B³ F1 / AMI / ARI:
+
+| Method | News14 | WCEP18 | WCEP19 |
+|---|---|---|---|
+| **vmfstream**, encoder adapted once, `Memory.main()` | **0.899** / **0.913** / **0.838** | **0.861** / **0.909** / **0.785** | **0.877** / **0.922** / **0.809** |
+| HRSTORY | 0.889 / 0.899 / 0.836 | 0.851 / 0.895 / 0.776 | 0.864 / 0.908 / 0.805 |
+| SCStory, trains its encoder on each test stream | 0.872 / 0.879 / 0.809 | 0.837 / 0.884 / 0.757 | 0.844 / 0.892 / 0.781 |
+| **vmfstream**, nothing trained, `Memory()` | 0.867 / 0.876 / 0.805 | 0.811 / 0.866 / 0.745 | 0.835 / 0.887 / 0.784 |
+| USTORY | 0.789 / 0.812 / 0.699 | 0.810 / 0.871 / 0.739 | 0.825 / 0.880 / 0.765 |
+
+The first row adapts the sentence encoder once, offline, on the labelled events of a disjoint year (2016), labels
+SCStory does not use; that encoder is not distributed with vmfstream yet, so the library reproduces the fourth row
+(to within 0.002), which is above every training-free method in the paper. Published rows are copied from SCStory's
+and HRSTORY's papers.
+
+On one CPU thread vmfstream reads a day of stream in 0.05 to 0.15 s, against 0.18 to 0.42 s for SCStory on a GPU, and
+carries 1.3 MB of state against 260 to 480 MB. Details, ablations and the label-free choice of granularity are in
+the paper.
+
 ## Install
 
 vmfstream is not on PyPI yet. From a clone of this repository:
@@ -86,15 +109,15 @@ de Compostela.
 If you use vmfstream, please cite the paper:
 
 ```bibtex
-@article{coutopintos2026vmfstream,
-  title   = {vmfstream: An Online Memory for Story Discovery That Adapts to the News Stream at Two Time Scales},
-  author  = {Couto Pintos, Manuel},
-  journal = {arXiv preprint arXiv:XXXX.XXXXX},
-  year    = {2026}
+@misc{coutopintos2026vmfstream,
+  title  = {vmfstream: An Online Memory for Story Discovery That Adapts to the News Stream at Two Time Scales},
+  author = {Couto Pintos, Manuel},
+  year   = {2026},
+  note   = {Preprint}
 }
 ```
 
-<!-- TODO: arXiv identifier, year and final title once the paper is posted. -->
+The arXiv identifier will be added here when the preprint is announced.
 
 To cite the software itself, see `CITATION.cff`.
 
