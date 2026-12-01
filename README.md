@@ -1,8 +1,11 @@
 # vmfstream
 
-Online story discovery that trains nothing while it reads. A memory of von Mises–Fisher nodes reads a stream of
-texts one at a time and assigns each to a story on arrival, by adding and forgetting statistics. Its whole state is
-a table of about a megabyte that you can inspect, save and resume at any point.
+**Gradient-free online story discovery in ~1 MB of state.**
+
+**vmfstream** clusters incoming news articles into stories one by one as they arrive, with no online training, no
+GPUs and no growing buffers. It maintains a memory of von Mises–Fisher nodes that updates and forgets sufficient
+statistics in a single pass on a single CPU thread, keeping its entire state in a compact ~1 MB table that you can
+inspect, save, and resume at any point.
 
 ![The memory explorer on 3 March 2022: nine years of the Wikipedia Current Events Portal, read by vmfstream](docs/public/explorer/preview.png)
 
