@@ -9,4 +9,4 @@ from vmfstream.memory import Memory, Nodes, Part, Step
 from vmfstream.projection import Projection
 
 __all__ = ["History", "Memory", "NodeSummary", "Nodes", "Part", "PartSummary", "Projection", "Step"]
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"
