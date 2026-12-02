@@ -31,6 +31,7 @@ Homepage = "https://github.com/manucouto1/vmfstream"
 Documentation = "https://manucouto1.github.io/vmfstream/"
 Source = "https://github.com/manucouto1/vmfstream"
 Issues = "https://github.com/manucouto1/vmfstream/issues"
+Paper = "https://arxiv.org/abs/2612.02360"
 
 [project.optional-dependencies]
 encode = ["sentence-transformers>=3"]

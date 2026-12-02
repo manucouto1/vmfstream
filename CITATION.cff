@@ -6,3 +6,18 @@ authors:
   - family-names: "Couto Pintos"
     given-names: "Manuel"
 license: Apache-2.0
+preferred-citation:
+  type: article
+  title: "vmfstream: An Online Memory for Story Discovery That Adapts to the News Stream at Two Time Scales"
+  authors:
+    - family-names: "Couto Pintos"
+      given-names: "Manuel"
+  year: 2026
+  publisher:
+    name: "arXiv"
+  identifiers:
+    - type: other
+      value: "arXiv:2612.02360"
+    - type: doi
+      value: "10.48550/arXiv.2612.02360"
+  url: "https://arxiv.org/abs/2612.02360"

@@ -111,16 +111,18 @@ If you use vmfstream, please cite the paper:
 
 ```bibtex
 @misc{coutopintos2026vmfstream,
-  title  = {vmfstream: An Online Memory for Story Discovery That Adapts to the News Stream at Two Time Scales},
-  author = {Couto Pintos, Manuel},
-  year   = {2026},
-  note   = {Preprint}
+  title         = {{vmfstream}: An Online Memory for Story Discovery That Adapts to the News Stream at Two Time Scales},
+  author        = {Couto Pintos, Manuel},
+  year          = {2026},
+  eprint        = {2612.02360},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.IR},
+  doi           = {10.48550/arXiv.2612.02360},
+  url           = {https://arxiv.org/abs/2612.02360}
 }
 ```
 
-The arXiv identifier will be added here when the preprint is announced.
-
-To cite the software itself, see `CITATION.cff`.
+GitHub's *Cite this repository* gives the same reference, from `CITATION.cff`.
 
 ## License
 
