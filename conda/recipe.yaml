@@ -12,7 +12,7 @@ package:
 
 source:
   url: https://files.pythonhosted.org/packages/source/v/vmfstream/vmfstream-${{ version }}.tar.gz
-  sha256: 0000000000000000000000000000000000000000000000000000000000000000  # fill in from PyPI
+  sha256: 0787f4102d3f2e212d875b141b7e924fb227067717a04d6f817ba96dce6a5dd2
 
 build:
   noarch: python

@@ -23,9 +23,7 @@ pip install "vmfstream[all]"
 
 If you already have embeddings from any sentence encoder, you do not need the `encode` extra: the memory reads arrays.
 
-:::note[Pre-release]
-vmfstream is not yet on PyPI or conda-forge. Until it is, install from the repository with `pip install -e ".[all]"`.
-:::
+With [uv](https://docs.astral.sh/uv/), `uv add vmfstream` (or `uv add "vmfstream[all]"`) adds it to a project. The releases are on [PyPI](https://pypi.org/project/vmfstream/); the latest sources, from a clone of the repository, with `pip install -e ".[all]"`.
 
 ## Development
 

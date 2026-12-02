@@ -48,10 +48,11 @@ the paper.
 
 ## Install
 
-vmfstream is not on PyPI yet. From a clone of this repository:
+vmfstream is on [PyPI](https://pypi.org/project/vmfstream/) and needs Python 3.10 or later:
 
 ```bash
-pip install -e ".[all]"   # the memory, plus the sentence encoder (encode) and the viewers (viz)
+pip install vmfstream            # the memory
+pip install "vmfstream[all]"     # plus the sentence encoder (encode) and the viewers (viz)
 ```
 
 The memory itself needs only NumPy; `encode` adds sentence-transformers and `viz` adds matplotlib and umap-learn.
