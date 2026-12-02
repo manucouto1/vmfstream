@@ -7,7 +7,7 @@ GPUs and no growing buffers. It maintains a memory of von Mises–Fisher nodes t
 statistics in a single pass on a single CPU thread, keeping its entire state in a compact ~1 MB table that you can
 inspect, save, and resume at any point.
 
-![The memory explorer on 3 March 2022: nine years of the Wikipedia Current Events Portal, read by vmfstream](docs/public/explorer/preview.png)
+![The memory explorer on 3 March 2022: nine years of the Wikipedia Current Events Portal read by vmfstream, with the node that followed the invasion of Ukraine selected, its words and its parts](docs/public/explorer/preview.png)
 
 *The memory explorer: nine years of the Wikipedia Current Events Portal, day by day. The sphere holds the items the
 memory still remembers, coloured by story, with each story's mass as relief and its words as a label; the timeline,
