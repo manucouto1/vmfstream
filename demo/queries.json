@@ -1,0 +1,102 @@
+[
+ {
+  "date": "2016-11-08",
+  "query": "United States presidential election",
+  "matches": [
+   {
+    "node": 760,
+    "cosine": 0.726
+   },
+   {
+    "node": 813,
+    "cosine": 0.581
+   },
+   {
+    "node": 851,
+    "cosine": 0.537
+   }
+  ],
+  "exemplars": [
+   "Bernard Cazeneuve is announced as the new Prime Minister of France replacing Manuel Valls who is contesting the 2017 French Presidential Election.",
+   "Manuel Valls, the Prime Minister of France, announces his candidacy for the Socialist Party nomination.",
+   "François Hollande, the President of France, announces that he will not run in next year's presidential election."
+  ],
+  "born": "2016-10-05",
+  "size": 19
+ },
+ {
+  "date": "2020-03-11",
+  "query": "Coronavirus COVID-19 pandemic",
+  "matches": [
+   {
+    "node": 3629,
+    "cosine": 0.665
+   },
+   {
+    "node": 3698,
+    "cosine": 0.629
+   },
+   {
+    "node": 3633,
+    "cosine": 0.61
+   }
+  ],
+  "exemplars": [
+   "Yemen reports its first confirmed case of COVID-19, a patient in the Hadhramaut Governorate.",
+   "Bhutan confirms its first COVID-19 case.",
+   "Officials in the breakaway region of Nagorno-Karabakh report its first confirmed case of COVID-19, a patient who had recently returned from Armenia."
+  ],
+  "born": "2020-02-10",
+  "size": 161
+ },
+ {
+  "date": "2022-02-24",
+  "query": "Russian invasion of Ukraine",
+  "matches": [
+   {
+    "node": 5073,
+    "cosine": 0.619
+   },
+   {
+    "node": 4802,
+    "cosine": 0.513
+   },
+   {
+    "node": 5038,
+    "cosine": 0.469
+   }
+  ],
+  "exemplars": [
+   "Russia says that it has killed five Ukrainian soldiers who tried to infiltrate its territory.",
+   "Russian Ground Forces say that they have captured the Black Sea port of Kherson.",
+   "Russian troops enter the Chernobyl Exclusion Zone."
+  ],
+  "born": "2022-02-08",
+  "size": 495
+ },
+ {
+  "date": "2023-10-07",
+  "query": "Hamas attack on Israel and war in Gaza",
+  "matches": [
+   {
+    "node": 6207,
+    "cosine": 0.641
+   },
+   {
+    "node": 6166,
+    "cosine": 0.581
+   },
+   {
+    "node": 6121,
+    "cosine": 0.517
+   }
+  ],
+  "exemplars": [
+   "Israeli troops and tanks continue to encircle Gaza City, with heavy clashes reported on the city's outskirts.",
+   "The Israeli Defense Forces notifies the United Nations that the 1.1 million Palestinians living north of Wadi Gaza in the Gaza Strip have been ordered to relocate to Southern Gaza within 24 hours ahead of an expected ground invasion.",
+   "Israeli airstrikes on Gaza damage residential buildings and large tower blocks, as well as schools and UN buildings, killing civilians."
+  ],
+  "born": "2023-10-07",
+  "size": 278
+ }
+]
